@@ -4,6 +4,16 @@ excerpt: Jouer en VR avec un casque Meta Quest 2 et un volant ThrusthMaster T150
 title: Jouer en VR avec un Quest 2 et un volant
 ---
 
+> ⚠️ **01/12/2026**: **ALVR ne fonctionne plus correctement** avec les dernières versions de SteamVR et du Quest 2. Il est recommandé d'utiliser WiVRn à la place.
+
+Voir [Jouer en VR sur Steam again avec WiVRn](../../../2026/11/30/Jouer-en-VR-again)
+
+Configuration qui a fini par fonctionner à peu près : Linux Mint 22.3, Quest 2, RTX 4060, pilote NVIDIA 595.99.02, `ALVR nightly 21.0.0-dev14 du 21 octobre 2026`, avec la `résolution SteamVR à 50 %`. Creed fonctionnait bien et Arizona Sunshine Remake correctement, mais d’autres jeux restaient problématiques.
+
+- **Bug principal** : erreur SteamVR 303. L’image suivait les mouvements de la tête au lieu de rester stable et le suivi ne fonctionnait pas correctement. ALVR renommait le compositeur en vrcompositor.real, ce que les versions récentes de SteamVR ne reconnaissaient plus. Le [correctif #3348](https://github.com/alvr-org/ALVR/pull/3348) est fusionné depuis le 10 août 2026, mais toujours absent de la dernière stable 20.14.1 au moment de cette vérification.
+
+- **Autre problème distinct** : la mémoire vidéo. Certains jeux provoquaient des écrans noirs ou des échecs de l’encodeur ; la VRAM était descendue à 30 Mo libres sur 8 Go pendant un chargement. Les tests NVENC ont pourtant réussi hors jeu.
+
 # Jouer en VR sur Steam
 
 Comment jouer en VR sur Linux avec un casque Meta Quest 2 et un volant ThrusthMaster T150, à l'aide de SteamVR et ALVR.
