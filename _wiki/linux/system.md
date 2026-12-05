@@ -5,6 +5,7 @@ layout: content
 # Système
 
 Pour les services, les montages et les timers, voir la [référence systemd](../system/systemd).
+Pour HTTPS et les autorités de certification, voir [certificats et HTTPS](../system/certificats).
 
 ## Terminal
 

@@ -131,7 +131,7 @@ Avec fichier `.env` :
   VOLUME_PATH="/chemin/avec des espaces"
 ```
 
-- Naviguer vers [https://localhost:9443](https://localhost:9443) et suivre la procédure d'installation.
+- Naviguer vers [https://localhost:9443](https://localhost:9443) et suivre la procédure d'installation. Le certificat auto-signé par défaut peut provoquer un avertissement : voir [certificats et HTTPS](/wiki/linux/system/certificats).
 
 ### Forgejo
 
@@ -617,7 +617,8 @@ Après le déploiement, l'interface d'administration est disponible sur
 Activer **Websockets Support** si l'application en a besoin. Pour les autres
 applications, ajouter un proxy host avec le même principe, en utilisant le
 port et le protocole de chaque application. Sans certificat HTTPS configuré,
-utiliser par exemple `http://calibre.rpi5/`.
+utiliser par exemple `http://calibre.rpi5/`. Pour configurer HTTPS avec un
+certificat local ou Let's Encrypt, voir [certificats et HTTPS](/wiki/linux/system/certificats).
 
 Ne pas exposer le port `81` sur Internet. Il sert uniquement à administrer
 Nginx Proxy Manager depuis le réseau local.
