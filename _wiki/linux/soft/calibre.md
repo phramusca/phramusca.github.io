@@ -19,7 +19,9 @@ Signaler erreurs Babelio: <https://babelio.freshdesk.com/support/tickets/new>
     - Dernière version Beta 10.0.9 de 2023
     - ATTENTION: Liste aussi les extraits de livre, venant des livres "Recommandés" par ex. Généralement ils n'ont pas de DRM, mais ce ne sont peut etre pas les seuls.
     - [Guide d'installation](https://www.epubor.com/enlvement-des-drm-avec-calibre.html)
-  - [Babelio_db](https://www.mobileread.com/forums/showthread.php?t=349713)
+  - Source de métadonnées pour Babelio:
+    - [Babelio_db](https://www.mobileread.com/forums/showthread.php?t=349713) mais ne marche plus vraiment.
+    - [Babelio(plugin)](https://github.com/xballoy/calibre-babelio-plugin/tree/main) mais en attente d'une nouvelle version car la 0.2 actuelle demande de récupérer un token depuis le site Babelio, ce qui n'est pas pratique, surtout que ce token peut expirer rapidement et n'est pas toujours facile à obtenir.
   - [Find Duplicates](https://www.mobileread.com/forums/showthread.php?t=131017)
 - **IMPORTANT** Configurer `Télécharger les métadonnées`:
   - **Déselectionner** globalement les champs comme `Note` par ex, pour ne pas voir ses propres données écrasées !
@@ -28,7 +30,7 @@ Signaler erreurs Babelio: <https://babelio.freshdesk.com/support/tickets/new>
 
 ### Envoyer vers le périphérique
 
-TODO: Tester ça sur le boox
+> Sur le Boox (Android, donc MTP), Calibre ne détecte pas l'appareil automatiquement: monter avec jmtpfs puis utiliser `Connecter à un dossier`. Voir [Accéder aux fichiers depuis Linux (MTP)](/wiki/android#accéder-aux-fichiers-depuis-linux-mtp).
 
 Je trouve préférable d'envoyer les livres venant de Calibre dans un dossier spécifique, au lieu d'à la racine directement.
 
@@ -47,7 +49,24 @@ Exemple: `calibre/{author_sort}/{title} - {authors}` (au lieu de `{author_sort}/
 └── .kobo-images             # Un cache des images Kobo a priori
 ```
 
-TODO: Comment gérer les collections, l'état de lecture (reading, read, ... le %), ... ?
+### Process recommandé (Boox)
+
+La règle d'or: **la bibliothèque Calibre est la source unique**. Tout livre entre d'abord dans Calibre, quel que soit le canal d'envoi ensuite.
+
+1. Nouveau livre → import dans Calibre. Éviter les téléchargements directs sur le Boox hors bibliothèque: ils n'auront aucun lien avec Calibre.
+2. Envoi vers le Boox, au choix:
+   - Câble + jmtpfs + `Envoyer vers le périphérique`: le lien `Sur l'appareil` est garanti (comme avec le Kobo).
+   - Calibre Web Companion / OPDS: pratique sans câble. Le fichier vient de la même bibliothèque (même UUID), mais comme Calibre ne l'a pas envoyé lui-même, il n'est pas marqué `Sur l'appareil`.
+
+> À quoi bon le lien `Sur l'appareil` ? Il sert à savoir ce qui est déjà sur le Boox (éviter les doublons, retrouver les livres non envoyés). Mais sans synchro des collections/états, il n'apporte rien d'autre. Si on envoie tout via CWC/OPDS, on peut s'en passer.
+
+### Collections et état de lecture
+
+Le pilote "dossier"/Android de Calibre ne synchronise **ni collections ni état de lecture** (contrairement au pilote KoboTouch qui gérait les étagères du Kobo).
+
+- **Collections**: gérées localement par l'application de lecture du Boox (NeoReader), sans synchro possible avec Calibre. Alternative: les étagères (*shelves*) de calibre-web, visibles dans Calibre Web Companion.
+- **Lu / non lu**: Calibre Web Companion synchronise ce statut avec calibre-web (base propre à calibre-web, par utilisateur — pas avec Calibre desktop).
+- **Progression (%)**: via KOReader (synchro KOReader/WebDAV). Côté Calibre desktop, le plugin [KOReader Sync](https://www.mobileread.com/forums/showthread.php?t=338004) lit les fichiers sidecar de KOReader et met à jour une colonne personnalisée quand l'appareil est connecté.
 
 ## Calibre web
 
