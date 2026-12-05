@@ -346,6 +346,9 @@ Avec fichier `.env` :
 VOLUME_PATH="/chemin/avec des espaces"
 ```
 
+Pour tester HTTPS et supprimer l'accès HTTP direct depuis le réseau local,
+voir la [procédure Calibre Web](#test-https-pour-calibre-web).
+
 ### Wanderer
 
 [Wanderer](https://wanderer.to/) est une base de données de sentiers GPX (ou Kml) décentralisée et auto-hébergée. Vous pouvez télécharger vos trajets GPS enregistrés ou en créer de nouveaux et ajouter diverses métadonnées pour créer un catalogue facilement consultable.
@@ -622,6 +625,166 @@ certificat local ou Let's Encrypt, voir [certificats et HTTPS](/wiki/linux/syste
 
 Ne pas exposer le port `81` sur Internet. Il sert uniquement à administrer
 Nginx Proxy Manager depuis le réseau local.
+
+#### Test HTTPS pour Calibre Web
+{: .no_toc}
+
+Objectif : conserver `calibre.rpi5`, chiffrer l'accès depuis les clients et
+supprimer l'accès HTTP direct à Calibre sur le port `8083`. Nginx Proxy
+Manager communique encore en HTTP avec Calibre à l'intérieur d'un réseau
+Docker : ce trajet interne n'est pas chiffré.
+
+Calibre est le premier service à migrer : la même autorité locale, Nginx Proxy
+Manager et le réseau partagé `proxy-services` pourront ensuite servir aux
+autres applications. Chaque service garde son propre Proxy Host et doit être
+testé séparément.
+
+La procédure suppose que les deux stacks sont gérées séparément dans
+Portainer, comme dans les exemples ci-dessus, et que Pi-hole résout déjà
+`calibre.rpi5` vers `192.168.1.92`. Ne pas supprimer les volumes ni modifier
+les autres services. Conserver une copie protégée des configurations des
+stacks et de leurs variables avant de les modifier : elles peuvent contenir des
+secrets. Chaque redéploiement peut interrompre brièvement le service concerné.
+
+1. **Créer et tester le certificat.** Suivre les étapes
+   [CA locale avec mkcert](/wiki/linux/system/certificats#ca-locale-avec-mkcert)
+   sur Mint : créer le certificat pour `calibre.rpi5`, l'importer dans Nginx
+   Proxy Manager via le tunnel SSH, puis le sélectionner dans l'onglet
+   **SSL** du Proxy Host. Pour l'instant, conserver `192.168.1.92:8083`
+   comme destination et laisser **Force SSL** et HSTS désactivés.
+
+   Tester `https://calibre.rpi5/` sur Mint, puis installer le certificat
+   racine public sur Android et tester dans son navigateur. Tester aussi
+   `https://calibre.rpi5/opds` dans les applications OPDS utilisées :
+   certaines applications Android ne font pas confiance aux CA installées
+   par l'utilisateur. Ne pas supprimer l'accès direct tant que les clients
+   nécessaires ne fonctionnent pas.
+
+2. **Créer un réseau partagé.** Sur le Raspberry Pi, créer une fois un réseau
+   bridge Docker :
+
+   ```sh
+   docker network create proxy-services
+   ```
+
+   S'il existe déjà, vérifier qu'il s'agit bien du réseau voulu avec
+   `docker network inspect proxy-services` ; ne pas le supprimer s'il est
+   utilisé. Ce réseau permettra aux deux conteneurs de se joindre par leur
+   nom sans publier le port Calibre.
+
+3. **Connecter les deux stacks.** Dans Portainer, éditer d'abord la stack
+   Calibre Web. Ajouter sous le service `calibre-web`, au même niveau que
+   `ports:` :
+
+   ```yaml
+       networks:
+         - default
+         - proxy-services
+   ```
+
+   Ajouter en fin de stack, au même niveau que `services:` :
+
+   ```yaml
+   networks:
+     proxy-services:
+       external: true
+       name: proxy-services
+   ```
+
+   Conserver pour l'instant le bloc `ports:` avec `8083:8083` et toutes les autres
+   options, puis redéployer la stack. Dans la stack Nginx Proxy Manager,
+   ajouter les mêmes blocs sous le service `app` et en fin de stack, puis
+   redéployer. Adapter le nom du service s'il diffère dans Portainer. Le réseau
+   `default` conserve le réseau d'origine de chaque stack ; si une stack
+   utilise déjà des réseaux personnalisés, conserver ceux-ci au lieu de les
+   remplacer.
+
+4. **Faire passer Calibre par le réseau partagé.** Dans Nginx Proxy Manager,
+   modifier le Proxy Host `calibre.rpi5` :
+
+   | Paramètre | Valeur |
+   | --------- | ------ |
+   | Scheme | `http` |
+   | Forward Hostname / IP | `calibre-web` |
+   | Forward Port | `8083` |
+
+   Enregistrer et retester `https://calibre.rpi5/` et OPDS depuis les clients.
+   Si une erreur 502 apparaît, vérifier que les deux conteneurs sont présents
+   dans `docker network inspect proxy-services` et que Calibre est démarré.
+   Le port `8083` est encore accessible directement pendant ce test.
+
+5. **Bloquer l'accès HTTP au Proxy Host.** Une fois HTTPS vérifié, ajouter dans
+   l'onglet **Advanced** du Proxy Host :
+
+   ```nginx
+   if ($scheme = http) {
+       return 403;
+   }
+   ```
+
+   Enregistrer en laissant **Force SSL** désactivé : HTTP répondra par une
+   erreur plutôt que d'afficher Calibre ou de rediriger. Le port `80` reste
+   ouvert pour les autres Proxy Hosts ; cette règle ne s'applique qu'à
+   `calibre.rpi5`. Vérifier depuis Mint :
+
+   ```sh
+   curl -I http://calibre.rpi5/
+   curl -I https://calibre.rpi5/
+   ```
+
+   La première réponse doit être `403`, et la seconde ne doit pas présenter
+   d'erreur de certificat. Vérifier également l'ouverture et la connexion dans
+   le navigateur. Ne pas activer HSTS pendant le test.
+
+6. **Supprimer le port direct.** Seulement après ces vérifications, supprimer
+   la ligne `8083:8083` du bloc `ports:` de la stack Calibre Web, puis
+   supprimer le bloc `ports:` s'il est vide et
+   redéployer. Depuis Mint, vérifier que `https://calibre.rpi5/` et OPDS
+   fonctionnent toujours, et que `http://192.168.1.92:8083/` n'est plus
+   accessible. Par exemple :
+
+   ```sh
+   curl -I --connect-timeout 5 http://192.168.1.92:8083/
+   ```
+
+   Cette dernière commande doit échouer à se connecter ; une réponse HTTP
+   signifie qu'un service écoute encore sur ce port. Retester aussi Android.
+   Les anciennes URL en `http://rpi5.local:8083` ne fonctionneront plus.
+
+En cas d'échec, rétablir le bloc suivant dans le service Calibre et redéployer :
+
+```yaml
+    ports:
+      - "8083:8083"
+```
+
+Puis remettre `192.168.1.92` comme destination du Proxy Host si
+nécessaire. Pour rétablir aussi l'accès HTTP par le nom, retirer la règle
+`return 403` dans **Advanced**. Refaire les vérifications avant de réessayer.
+Ne pas retirer le réseau partagé tant qu'un Proxy Host en dépend.
+
+L'absence de port publié limite l'accès depuis le réseau local avec la
+configuration Docker bridge standard ; les conteneurs du réseau partagé et
+l'hôte peuvent toujours joindre Calibre. Vérifier aussi toute configuration de
+routage Docker personnalisée avant de considérer le port isolé.
+
+**Pour les autres services**, réutiliser `proxy-services` sans le recréer.
+Pour chacun :
+
+1. Réutiliser la même CA locale pour générer un certificat couvrant le nom
+   choisi et l'importer dans Nginx Proxy Manager. Une CA déjà approuvée sur
+   un appareil n'a pas à être réinstallée pour chaque service.
+2. Ajouter le nom dans Pi-hole, connecter le service web au réseau partagé en
+   conservant ses réseaux existants, et configurer son Proxy Host avec le nom
+   et le port internes du conteneur.
+3. Tester HTTPS et les clients avant de bloquer HTTP pour ce Proxy Host et de
+   retirer son port web publié. Conserver les ports non web nécessaires, comme
+   SSH pour Forgejo ou la synchronisation pour Syncthing. Vérifier également
+   les réglages propres au service, par exemple ses URL et CORS.
+
+Les services connectés au réseau partagé peuvent communiquer entre eux ; ce
+réseau n'isole pas les applications les unes des autres. N'y connecter que les
+services web nécessaires, sans y ajouter leurs bases de données.
 
 #### Pi-hole et DNS local
 {: .no_toc}

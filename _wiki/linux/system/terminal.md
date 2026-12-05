@@ -117,3 +117,5 @@ Source: [Pimp My Terminal](https://stackabuse.com/pimp-my-terminal-an-introducti
     > Note: Sous raspberry, avec lxterminal, il faut redémarrer le raspberry pour qu'il démarre avec zsh par défaut.
 
 > Un [CheatSheet](https://github.com/ohmyzsh/ohmyzsh/wiki/Cheatsheet) avec notamment les alias
+
+TODO: Ajouter une liste d'outils en ligne de commande utiles pour le terminal, comme `htop` (ou glances ?), `ncdu`, `tree`, `jq`, `fzf`, `bat`, `exa`, `fd`, `ripgrep`, `tldr`, etc.

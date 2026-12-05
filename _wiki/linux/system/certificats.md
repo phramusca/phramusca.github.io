@@ -72,7 +72,20 @@ l'installer comme certificat d'autorité dans les paramètres de sécurité ; le
 chemin exact varie selon l'appareil. Vérifier la confiance dans le navigateur :
 les applications Android ne font pas toutes confiance aux CA ajoutées par
 l'utilisateur. Les autres appareils ont également besoin de la CA. Pour un
-autre nom, générer et importer un certificat couvrant ce nom.
+autre nom, générer et importer un certificat couvrant ce nom, depuis le même
+compte Mint et avec la même CA. Les clients qui lui font déjà confiance n'ont
+pas à la réinstaller.
+
+Un certificat peut couvrir plusieurs noms précis, par exemple :
+
+```bash
+mkcert -cert-file services.pem -key-file services-key.pem calibre.rpi5 romm.rpi5
+```
+
+Adapter la liste aux noms réellement configurés. Importer ce certificat et sa
+clé dans Nginx Proxy Manager, puis le sélectionner pour chaque Proxy Host.
+Pour ajouter un nom qui n'est pas dans la liste, générer et importer un
+nouveau certificat ou un certificat séparé.
 
 Les certificats générés par mkcert expirent : surveiller leur date et les
 renouveler en les générant et les important à nouveau. Protéger et sauvegarder
