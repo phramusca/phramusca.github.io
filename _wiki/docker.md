@@ -551,23 +551,21 @@ complémentaires :
 L'architecture est par exemple la suivante :
 
 ```text
-romm.rpi5.home.arpa
+calibre.rpi5
         │
         ├── DNS Pi-hole ──> 192.168.1.92
         │
         └── Nginx Proxy Manager:80/443
-                         └──> RomM:8082
+                         └──> Calibre Web:8083
 ```
 
-On utilise ici `home.arpa`, réservé aux réseaux domestiques. Le suffixe
-`rpi5.local` est fourni par mDNS/Avahi pour le nom de l'hôte, mais il ne crée
-pas automatiquement de sous-domaines comme `romm.rpi5.local`. Il vaut donc
-mieux utiliser un domaine local géré par son propre DNS :
+Pi-hole ne transmet pas le trafic web vers Internet : la box reste la
+passerelle. Seul le trafic destiné aux applications hébergées passe par le
+reverse proxy du Raspberry Pi.
 
-```text
-http://romm.rpi5.home.arpa
-http://portainer.rpi5.home.arpa
-```
+J'utilise ici des noms comme `calibre.rpi5`, définis dans Pi-hole. Le suffixe
+`rpi5.local` est fourni (par défaut) par mDNS/Avahi pour le nom de l'hôte, mais ne crée pas
+automatiquement de sous-domaines.
 
 #### Nginx Proxy Manager
 {: .no_toc}
@@ -612,17 +610,14 @@ VOLUME_PATH="/chemin/avec des espaces"
 Après le déploiement, l'interface d'administration est disponible sur
 `http://rpi5.local:81`. Dans **Hosts > Proxy Hosts**, ajouter par exemple :
 
-| Domain Names          | Scheme | Forward Host   | Forward Port |
-| --------------------- | ------ | -------------- | -----------: |
-| `romm.rpi5.home.arpa` | `http` | `192.168.1.92` |       `8082` |
+| Domain Names   | Scheme | Forward Host   | Forward Port |
+| -------------- | ------ | -------------- | -----------: |
+| `calibre.rpi5` | `http` | `192.168.1.92` |       `8083` |
 
 Activer **Websockets Support** si l'application en a besoin. Pour les autres
-applications, ajouter un proxy host avec le même principe :
-
-```text
-portainer.rpi5.home.arpa  -> 192.168.1.92:9000
-immich.rpi5.home.arpa     -> 192.168.1.92:2283
-```
+applications, ajouter un proxy host avec le même principe, en utilisant le
+port et le protocole de chaque application. Sans certificat HTTPS configuré,
+utiliser par exemple `http://calibre.rpi5/`.
 
 Ne pas exposer le port `81` sur Internet. Il sert uniquement à administrer
 Nginx Proxy Manager depuis le réseau local.
@@ -632,18 +627,24 @@ Nginx Proxy Manager depuis le réseau local.
 
 Pi-hole est le serveur DNS utilisé par les appareils du réseau. Il doit être
 joignable sur le port DNS `53` de l'hôte. Dans son interface
-(`http://rpi5.local:8085` avec la configuration ci-dessous), ajouter les
-enregistrements dans **Local DNS > DNS Records** :
+(`http://192.168.1.92:8085/admin/` avec la configuration ci-dessous), ajouter
+les enregistrements dans **Local DNS > DNS Records** :
 
-| Domaine                    | Adresse IP     |
-| -------------------------- | -------------- |
-| `romm.rpi5.home.arpa`      | `192.168.1.92` |
-| `portainer.rpi5.home.arpa` | `192.168.1.92` |
+| Domaine        | Adresse IP     |
+| -------------- | -------------- |
+| `calibre.rpi5` | `192.168.1.92` |
 
 Tous les noms utilisés dans Nginx Proxy Manager doivent avoir un
 enregistrement DNS Pi-hole qui pointe vers l'adresse IP du Raspberry Pi.
 Pi-hole ne redirige pas le trafic web : il fait uniquement la résolution du
 nom. C'est Nginx Proxy Manager qui choisit ensuite l'application et son port.
+Les noms définis par la Livebox, comme `livebox`, ne sont pas nécessairement
+connus de Pi-hole ; l'interface reste accessible par `http://192.168.1.1/`.
+
+Le DNS suffit pour résoudre les noms : Pi-hole n'a pas besoin de fournir le
+DHCP si la box peut annoncer son adresse comme serveur DNS. Le service ci-dessous
+utilise le réseau Docker bridge pour le DNS. Avec la Livebox, il faut l'adapter
+pour que Pi-hole fournisse aussi le DHCP, comme indiqué plus bas.
 
 ```yaml
 # More info at https://github.com/pi-hole/docker-pi-hole/ and https://docs.pi-hole.net/
@@ -655,24 +656,17 @@ services:
       # DNS Ports
       - "53:53/tcp"
       - "53:53/udp"
-      # Default HTTP Port
+       # Default HTTP Port
       - "8085:80/tcp"
-      # Default HTTPs Port. FTL will generate a self-signed certificate
+       # Default HTTPs Port. FTL will generate a self-signed certificate
       - "4435:443/tcp"
-      # Uncomment the line below if you are using Pi-hole as your DHCP server
-      #- "67:67/udp"
-      # Uncomment the line below if you are using Pi-hole as your NTP server
-      #- "123:123/udp"
     environment:
       # Set the appropriate timezone for your location (https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), e.g:
       TZ: 'Europe/Paris'
-      # Set a password to access the web interface. Not setting one will result in a random password being assigned
-      FTLCONF_webserver_api_password: 'CHANGER_CE_MOT_DE_PASSE'
-      # If using Docker's default `bridge` network setting the dns listening mode should be set to 'ALL'
+      FTLCONF_webserver_api_password: ${FTLCONF_webserver_api_password}
       FTLCONF_dns_listeningMode: 'ALL'
-    # Volumes store your data between container upgrades
     volumes:
-       - ${VOLUME_PATH}:/etc/pihole
+      - ${VOLUME_PATH}:/etc/pihole
     restart: unless-stopped
 ```
 
@@ -680,55 +674,127 @@ Avec fichier `.env` :
 
 ```ini
 VOLUME_PATH="/chemin/avec des espaces"
+FTLCONF_webserver_api_password="votre_mot_de_passe"
 ```
 
-#### Configurer le DNS distribué par le routeur
+Le mode d'écoute `ALL` accepte les requêtes DNS sur toutes les interfaces :
+ne pas exposer le port `53` à Internet. Les ports web `8085` et `4435` évitent
+le conflit avec Nginx Proxy Manager sur `80` et `443`.
+
+#### DHCP et IPv6 avec la Freebox
 {: .no_toc}
 
-Le serveur DHCP du routeur doit annoncer l'adresse IP de Pi-hole comme serveur
-DNS. Dans la Freebox, ouvrir l'application Freebox ou l'interface
-d'administration, puis rechercher les paramètres du réseau local, du DHCP ou
-des serveurs DNS. Renseigner :
+La Freebox reste le serveur DHCP : dans ses paramètres réseau local / DHCP,
+indiquer `192.168.1.92` comme serveur DNS IPv4. Laisser le DNS secondaire vide
+si possible : un autre serveur DNS peut être utilisé à la place de Pi-hole et
+ne pas connaître les noms locaux. Réserver l'adresse `192.168.1.92` pour le
+Raspberry Pi dans la Freebox, ou lui attribuer une adresse statique hors de la
+plage DHCP. Il n'est pas nécessaire d'activer le DHCP de Pi-hole.
 
-```text
-Serveur DNS primaire : 192.168.1.92
-```
+Si Pi-hole fournissait le DHCP avec la Livebox, le désactiver dans
+**Settings > DHCP** avant d'activer celui de la Freebox : sa configuration
+persiste dans son volume Docker. Le mode `host` peut être conservé, ou remplacé
+par le mode bridge ci-dessus.
 
-Laisser le DNS secondaire vide permet d'éviter que les clients contournent
-Pi-hole pour les noms locaux. Si la Freebox impose un DNS secondaire, il faut
-vérifier qu'il ne prend pas la priorité sur Pi-hole.
+La Freebox peut également annoncer son propre DNS IPv6 aux clients, qui
+risquent alors de contourner Pi-hole. Dans Freebox OS, l'option **Activer le
+serveur DHCPv6** peut modifier cette annonce : sur certains réseaux, son
+activation fait disparaître le DNS IPv6 affiché par Android. Le résultat
+dépend du modèle, du firmware et de la configuration IPv6. Après modification,
+reconnecter les clients et vérifier leurs DNS et leur connectivité IPv6. La
+Freebox peut avertir que DHCPv6 dégrade la connectivité IPv6 de certains
+appareils Android.
 
-La réservation DHCP de l'adresse `192.168.1.92` doit rester active (ou cette
-adresse doit être configurée statiquement sur le Raspberry Pi), car le routeur
-doit toujours retrouver Pi-hole à la même adresse.
-
-#### Cas de la Freebox et du DNS IPv6
+#### DHCP Pi-hole et Livebox
 {: .no_toc}
 
-La Freebox peut aussi annoncer un serveur DNS IPv6 aux clients au moyen des
-annonces IPv6 et de DHCPv6. Android peut alors utiliser ce DNS IPv6 en
-priorité, même si `192.168.1.92` est bien indiqué comme DNS IPv4. Un nom local
-présent uniquement dans Pi-hole peut donc être résolu en `NXDOMAIN` sans
-qu'aucune requête n'apparaisse dans le journal Pi-hole.
+La Livebox ne permet pas ici de choisir Pi-hole comme DNS distribué par son
+DHCP. Pi-hole remplace donc le serveur DHCP IPv4 de la Livebox et annonce
+`192.168.1.92` comme DNS aux clients.
 
-Dans Freebox OS, l'option **Activer le serveur DHCPv6** peut modifier cette
-annonce. Sur certains réseaux, l'activation de cette option fait disparaître
-le DNS IPv6 affiché par Android et permet alors aux clients d'utiliser le DNS
-IPv4 Pi-hole. Ce résultat dépend toutefois du modèle, du firmware et de la
-configuration IPv6 de la Freebox.
+Pour que Pi-hole reçoive les broadcasts DHCP du réseau local, remplacer le
+bloc `ports:` de son service Docker ci-dessus par :
 
-Après toute modification, reconnecter les clients au Wi-Fi puis vérifier :
-
-```sh
-resolvectl status
-resolvectl dns
+```yaml
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
 ```
 
-Sur Android, vérifier que le DNS IPv6 indésirable a bien disparu et tester à la
-fois un domaine local et un domaine public. La Freebox affiche parfois un
-avertissement indiquant que DHCPv6 peut dégrader la connectivité IPv6 de
-certains appareils Android : contrôler donc aussi l'accès IPv6 avant de
-conserver ce réglage.
+Ajouter également dans `environment:` :
+
+```yaml
+      FTLCONF_dns_interface: 'eth0'
+      FTLCONF_webserver_port: '8085,4435s'
+```
+
+Adapter `eth0` à l'interface réseau du Raspberry Pi. En mode `host`, Pi-hole
+utilise directement les ports de l'hôte ; ses ports web doivent donc éviter
+ceux de Nginx Proxy Manager. Le simple mapping du port `67` en mode bridge
+ne suffit pas pour recevoir les broadcasts DHCP. Voir la
+[documentation Pi-hole](https://docs.pi-hole.net/docker/dhcp/).
+
+Avant de basculer :
+
+1. Donner au Raspberry Pi une adresse IPv4 statique : une réservation DHCP de la
+   Livebox ne suffit plus lorsque son DHCP est désactivé. Ici, `eth0` utilise
+   `192.168.1.92/24` et la passerelle `192.168.1.1`, configurées dans
+   NetworkManager et enregistrées dans Netplan.
+
+   Sur ce Raspberry Pi, la connexion NetworkManager s'appelle `netplan-eth0` :
+
+   ```sh
+   sudo nmcli connection modify netplan-eth0 ipv4.method manual ipv4.addresses 192.168.1.92/24 ipv4.gateway 192.168.1.1 ipv4.dns 192.168.1.1
+   sudo nmcli connection up netplan-eth0
+   ```
+
+   Adapter le nom de connexion et les adresses. La reconnexion peut couper
+   temporairement SSH ; prévoir un autre accès au Raspberry Pi. Vérifier
+   ensuite `ip -4 address show eth0` et `ip -4 route`.
+2. Vérifier que Pi-hole fonctionne et que la plage prévue ne contient aucune
+   adresse statique ni aucun bail encore actif. Ici, la Livebox distribuait
+   `.10` à `.150` ; la plage Pi-hole `.151` à `.250` évite ces anciens baux
+   et l'adresse statique `.92`. Adapter cette plage à son réseau.
+3. Dans l'interface de la Livebox, onglet **DHCP**, désactiver son serveur DHCP
+   et enregistrer. Dans **Settings > DHCP** de Pi-hole, activer le serveur DHCP
+   et configurer :
+
+   | Paramètre | Valeur |
+   | --------- | ------ |
+   | Début | `192.168.1.151` |
+   | Fin | `192.168.1.250` |
+   | Passerelle | `192.168.1.1` |
+   | Masque | `255.255.255.0` |
+
+   Laisser l'option IPv6 de Pi-hole désactivée dans la configuration décrite
+   ci-dessous.
+
+Ne pas laisser les deux serveurs DHCP actifs simultanément. En cas de problème,
+désactiver celui de Pi-hole avant de réactiver celui de la Livebox. Si la
+Livebox reprend le DHCP, réserver à nouveau l'adresse du Raspberry Pi ou
+l'exclure de sa plage afin d'éviter un conflit. Tant que Pi-hole est arrêté,
+les clients ne peuvent pas obtenir de nouveaux baux ni utiliser son DNS.
+
+#### IPv6 et Livebox
+{: .no_toc}
+
+La Livebox peut annoncer son propre DNS IPv6. Un appareil peut alors
+contourner Pi-hole et ne pas trouver un nom local comme `calibre.rpi5`, même
+si Pi-hole est bien distribué comme DNS IPv4. Activer IPv6 dans Pi-hole
+n'empêche pas la Livebox d'annoncer son propre DNS.
+
+Dans mon installation, j'ai désactivé **Activer la connectivité IPv6** dans
+l'onglet **IPv6** de la Livebox et laissé **IPv6 support (SLAAC + RA)**
+désactivé dans Pi-hole. Cela supprime la connectivité IPv6 vers Internet ;
+la réactiver si un service en a besoin. Pour conserver IPv6 et Pi-hole sur
+tout le réseau, il faut pouvoir contrôler les DNS annoncés par le routeur ou
+configurer les clients individuellement. Un DNS privé Android ou DNS sécurisé
+du navigateur peut aussi contourner Pi-hole indépendamment d'IPv6.
+
+Un VPN sur le Raspberry Pi peut également bloquer les requêtes DNS sortantes
+de Pi-hole. Si les noms locaux fonctionnent mais que les noms publics échouent,
+vérifier les journaux Pi-hole et la configuration du VPN avant de modifier son
+pare-feu ou son coupe-circuit.
 
 #### Renouveler le réseau sur les hôtes clients
 {: .no_toc}
@@ -770,10 +836,18 @@ ici `Connexion Ethernet 1`.
 Vérifier ensuite que Pi-hole est bien utilisé et que le nom se résout :
 
 ```sh
+nmcli -f IP4.ADDRESS,IP4.GATEWAY,IP4.DNS,DHCP4.OPTION device show enxa84a6391096a
 resolvectl dns
-getent hosts romm.rpi5.home.arpa
-curl -I http://romm.rpi5.home.arpa
+nslookup calibre.rpi5
+nslookup example.com
+curl -I http://calibre.rpi5
 ```
+
+Le DNS annoncé doit être `192.168.1.92` et la passerelle `192.168.1.1`.
+Avec la Livebox, le serveur DHCP doit aussi être `192.168.1.92` ; avec la
+Freebox, c'est l'adresse de la Freebox. Si le nom local échoue, comparer avec
+`nslookup calibre.rpi5 192.168.1.92` : si seul ce dernier fonctionne, vérifier
+les DNS effectivement utilisés par le client.
 
 ### Monter un disque externe avant de lancer docker
 
