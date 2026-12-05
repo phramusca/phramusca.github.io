@@ -853,6 +853,8 @@ les DNS effectivement utilisés par le client.
 
 J'utilise un disque externe pour stocker les données des services Docker. Le disque doit être monté **avant** `docker.service`. Un script automatise les unités `.mount` et le *drop-in* `docker.service` (`After=` / `Requires=`).
 
+Pour comprendre les dépendances entre un service et un montage, ainsi que les commandes systemd usuelles, voir la [référence systemd](/wiki/linux/system/systemd#attendre-le-montage-dun-disque).
+
 #### Script [docker-pre-mount-disks.sh](../../scripts/docker-pre-mount-disks.sh)
 {: .no_toc}
 

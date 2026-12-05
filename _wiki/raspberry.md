@@ -32,7 +32,7 @@ Depuis un PC:
 - Installer [Portainer](/wiki/docker#portainer-ce) puis les autres [applications docker](/wiki/docker#docker-compose) depuis Portainer.
 - (Configuer le réseau pour [l'accès aux applications Docker par leur nom](/wiki/docker#accéder-aux-applications-docker-par-leur-nom))
 - [Configurer VNC](#tunnel-ssh-pour-vnc-sur-raspberry-pi-5) (ayant eu dernièrement pleins de problèmes de connexion dues au problème de l'auth (avec un truc appelé pam), j'ai créé un tunnel ssh, ce qui a résolu le problème et me permet de me connecter sans authentification comme pour ssh)
-- Mettre en place la sauvegarde automatique de la base de données JaMuz (voir [rclone-JaMuz.db.sh](../../scripts/rclone-JaMuz.db.sh)) en utilisant un [service systemd](../linux/system/#systemd-timers) pour le lancer automatiquement au démarrage du Pi.
+- Mettre en place la sauvegarde automatique de la base de données JaMuz (voir [rclone-JaMuz.db.sh](../../scripts/rclone-JaMuz.db.sh)) avec un [timer systemd](/wiki/linux/system/systemd#planifier-une-tche-avec-un-timer).
 
 ## Tunnel SSH pour VNC sur Raspberry Pi 5
 
@@ -123,6 +123,8 @@ Pour éviter de relancer la commande à chaque coupure (réseau, veille du Pi) o
     ```
 
     `ServerAliveInterval` détecte les connexions mortes en \~90 s et ferme le tunnel proprement au lieu de rester bloqué.
+
+Voir la [référence systemd](/wiki/linux/system/systemd) pour les commandes de gestion et de diagnostic des services utilisateur.
 
 Commandes utiles:
 
