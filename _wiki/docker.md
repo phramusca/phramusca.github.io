@@ -108,8 +108,9 @@ Les exemples des services web utilisent généralement le réseau partagé
 `proxy-services`. Déployer d'abord la stack Nginx Proxy Manager, qui le crée.
 Pi-hole en mode `host` fait exception. Les exemples ci-dessous ne publient plus
 les ports web des applications migrées ; avant d'appliquer ce changement,
-vérifier HTTPS et les clients de chaque service séparément. NPM, Pi-hole et
-Portainer conservent leurs accès d'administration directs.
+vérifier HTTPS et les clients de chaque service séparément. Pi-hole en mode
+`host` conserve ses accès directs ; les accès directs à NPM et Portainer
+peuvent être rétablis temporairement si nécessaire.
 
 ### Portainer CE
 
@@ -128,8 +129,9 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ${VOLUME_PATH}/portainer:/data
-    ports:
-      - "9443:9443"
+    # Accès HTTPS direct à l'administration, désactivé au profit du proxy
+    # ports:
+    #   - "9443:9443"
     networks:
       - default
       - proxy-services
@@ -146,7 +148,15 @@ Avec fichier `.env` :
   VOLUME_PATH="/chemin/avec des espaces"
 ```
 
-- Naviguer vers [https://localhost:9443](https://localhost:9443) et suivre la procédure d'installation. Le certificat auto-signé par défaut peut provoquer un avertissement : voir [certificats et HTTPS](/wiki/linux/system/certificats).
+Pour une première installation, ou en cas de problème avec le proxy, publier
+temporairement le port `9443`, puis utiliser `https://rpi5.local:9443/`. Le
+certificat auto-signé de Portainer peut provoquer un avertissement : voir
+[certificats et HTTPS](/wiki/linux/system/certificats). Vérifier l'accès via
+le Proxy Host HTTPS, y compris la console, avant de supprimer la publication
+du port et de redéployer. Si Portainer doit être installé avant NPM, omettre
+temporairement le réseau `proxy-services` de sa stack et l'ajouter après sa
+création par NPM. Pour rétablir l'accès direct en cas de besoin, modifier et
+redéployer la stack depuis un accès de secours au Raspberry.
 
 ### Forgejo
 
