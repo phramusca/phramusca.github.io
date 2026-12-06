@@ -106,8 +106,10 @@ sudo apt-get purge docker-ce docker-ce-cli containerd.io docker-buildx-plugin do
 
 Les exemples des services web utilisent généralement le réseau partagé
 `proxy-services`. Déployer d'abord la stack Nginx Proxy Manager, qui le crée.
-Pi-hole en mode `host` fait exception. Les ports existants restent publiés :
-chaque service pourra être migré vers HTTPS séparément.
+Pi-hole en mode `host` fait exception. Les exemples ci-dessous ne publient plus
+les ports web des applications migrées ; avant d'appliquer ce changement,
+vérifier HTTPS et les clients de chaque service séparément. NPM, Pi-hole et
+Portainer conservent leurs accès d'administration directs.
 
 ### Portainer CE
 
@@ -159,7 +161,8 @@ services:
     volumes:
       - ${VOLUME_PATH}/forgejo/data:/data
     ports:
-      - 3000:3000
+      # Interface web HTTP directe, désactivée au profit du proxy HTTPS
+      # - "3000:3000"
       - 2222:2222 # SSH Git
     networks:
       - default
@@ -182,7 +185,7 @@ Avec fichier `.env` :
 
 L'interface web et Git en HTTPS passent par Nginx Proxy Manager. Git en SSH
 reste indépendant et utilise le port `2222` directement ; conserver ce port
-publié même après la suppression éventuelle du port web `3000`.
+publié. L'exemple ne publie pas le port web `3000`.
 
 1. Pour le web, ajouter par exemple `forgejo.rpi5` dans Pi-hole, créer son
    certificat et configurer son Proxy Host vers `http://forgejo:3000` : voir
@@ -302,8 +305,9 @@ services:
       - ${VOLUME_PATH}/library:/romm/library # bibliothèque de jeux
       - ${VOLUME_PATH}/assets:/romm/assets # sauvegardes et états uploadés, etc.
       - ${VOLUME_PATH}/config:/romm/config # répertoire du config.yml
-    ports:
-      - 8082:8080
+    # Interface web HTTP directe, désactivée au profit du proxy HTTPS
+    # ports:
+    #   - "8082:8080"
     networks:
       - default
       - proxy-services
@@ -331,9 +335,9 @@ networks:
     name: proxy-services
 ```
 
-Le port hôte `80` de cet exemple entre en conflit avec Nginx Proxy Manager :
-conserver le port déjà utilisé par RomM s'il est différent, par exemple
-`8082:8080`. La base de données reste uniquement sur le réseau de la stack.
+Le port web `8080` est accessible au proxy sur le réseau partagé, sans
+publication sur l'hôte. La base de données reste uniquement sur le réseau de
+la stack.
 
 Avec fichier `.env` :
 
@@ -359,8 +363,9 @@ services:
   calibre-web:
     image: linuxserver/calibre-web
     container_name: calibre-web
-    ports:
-      - 8083:8083
+    # Interface web HTTP directe, désactivée au profit du proxy HTTPS
+    # ports:
+    #   - "8083:8083"
     volumes:
       - ${VOLUME_PATH}/books:/app/calibre-web/books
       - ${VOLUME_PATH}/config:/config
@@ -400,8 +405,9 @@ services:
     environment:
       <<: *cenv
       MEILI_NO_ANALYTICS: "true"
-    ports:
-      - 7700:7700
+    # Accès HTTP direct à Meilisearch, non publié
+    # ports:
+    #   - "7700:7700"
     networks:
       - wanderer
     volumes:
@@ -425,8 +431,9 @@ services:
       POCKETBASE_PROXY_SECRET: ${POCKETBASE_PROXY_SECRET}
       ORIGIN: ${WANDERER_ORIGIN:-http://localhost:3000}
       POCKETBASE_CRON_SYNC_SCHEDULE: ${POCKETBASE_CRON_SYNC_SCHEDULE}
-    ports:
-      - "8090:8090"
+    # Accès HTTP direct à PocketBase, non publié
+    # ports:
+    #   - "8090:8090"
     networks:
       - wanderer
     restart: unless-stopped
@@ -464,8 +471,9 @@ services:
     volumes:
       - ${WANDERER_DATA_DIR:-./data}/uploads:/app/uploads
       # - ${WANDERER_DATA_DIR:-./data}/about.md:/app/build/client/md/about.md
-    ports:
-      - "${WANDERER_WEB_PORT:-3000}:3000"
+    # Interface web HTTP directe, désactivée au profit du proxy HTTPS
+    # ports:
+    #   - "${WANDERER_WEB_PORT:-3000}:3000"
     networks:
       - wanderer
       - proxy-services
@@ -486,9 +494,11 @@ networks:
 ```
 
 Pour un accès par le proxy, utiliser `wanderer-web:3000` comme destination et
-définir `WANDERER_ORIGIN` avec l'URL HTTPS exacte. Le port web et les ports
-`7700` et `8090` restent publiés dans cet exemple : vérifier leur usage avant
-de les retirer.
+définir `WANDERER_ORIGIN` avec l'URL HTTPS exacte. Les ports `3000`, `7700`
+et `8090` ne sont pas publiés : vérifier les éventuels usages directs de
+Meilisearch et de l'administration PocketBase avant de les retirer. Pour
+accéder temporairement à PocketBase depuis le Pi ou par tunnel SSH, on peut
+publier `127.0.0.1:8090:8090` pour le service `db`.
 
 Fichier `.env` ([dépôt](https://github.com/open-wanderer/wanderer), [documentation](https://wanderer.to/welcome)) :
 
@@ -501,9 +511,6 @@ APP_VERSION=latest
 
 # URL exacte dans le navigateur : protocole + hôte + port, sinon erreurs CORS.
 # WANDERER_ORIGIN=http://localhost:3000
-# Port sur l'hôte pour l'interface web. Doit être cohérent avec WANDERER_ORIGIN.
-# WANDERER_WEB_PORT=3000
-
 # MEILI_MASTER_KEY : en production ou instance exposée, clé obligatoire (pas celle du dépôt). Générer : openssl rand -hex 32
 MEILI_MASTER_KEY=
 
@@ -536,8 +543,9 @@ Voir:
 services:
   cookcli:
     image: ghcr.io/cooklang/cookcli:0.41.1
-    ports:
-      - "9080:9080"
+    # Interface web HTTP directe, désactivée au profit du proxy HTTPS
+    # ports:
+    #   - "9080:9080"
     volumes:
       - ${VOLUME_PATH}/recipes:/recipes
     environment:
@@ -578,10 +586,11 @@ services:
       - ${VOLUME_PATH}/syncthing/config:/config
       - ${VOLUME_PATH}/cooklang/recipes:/volume/cooklang
     ports:
-      - 8384:8384
-      - 22000:22000/tcp
-      - 22000:22000/udp
-      - 21027:21027/udp
+      # Interface web HTTP directe, désactivée au profit du proxy HTTPS
+      # - "8384:8384"
+      - 22000:22000/tcp # Synchronisation TCP (sécurisée)
+      - 22000:22000/udp # Synchronisation QUIC (UDP sécurisé)
+      - 21027:21027/udp # Découverte sur le réseau local (annonces non chiffrées)
     restart: unless-stopped
     networks:
       - default
@@ -635,9 +644,8 @@ automatiquement de sous-domaines.
 {: .no_toc}
 
 Nginx Proxy Manager doit être le seul service qui utilise les ports `80` et
-`443` de l'hôte. Les applications peuvent continuer à utiliser leurs ports
-actuels (par exemple `8082` pour RomM), mais ces ports ne sont plus nécessaires
-dans l'URL des clients.
+`443` de l'hôte. Les applications restent joignables par leurs ports internes
+sur le réseau Docker, sans que ces ports soient publiés sur l'hôte.
 
 Cette stack crée le réseau partagé `proxy-services` pour les autres stacks.
 
@@ -647,10 +655,9 @@ services:
     image: 'jc21/nginx-proxy-manager:2.15.1'
     restart: unless-stopped
     ports:
-      # These ports are in format <host-port>:<container-port>
-      - '80:80' # Public HTTP Port
-      - '443:443' # Public HTTPS Port
-      - '81:81' # Admin Web Port
+      - '80:80' # HTTP : nécessaire aux redirections Force SSL
+      - '443:443' # HTTPS : accès aux services via le proxy
+      # - '127.0.0.1:81:81' # Administration HTTP locale, à activer temporairement en cas de besoin
       # Add any other Stream port you want to expose
       # - '21:21' # FTP
     environment:
@@ -681,8 +688,16 @@ Avec fichier `.env` :
 VOLUME_PATH="/chemin/avec des espaces"
 ```
 
-Après le déploiement, l'interface d'administration est disponible sur
-`http://rpi5.local:81`. Dans **Hosts > Proxy Hosts**, ajouter par exemple :
+L'interface d'administration est accessible via son Proxy Host HTTPS, par
+exemple `https://npm.rpi5/`. Avant de commenter la publication du port `81`,
+configurer ce Proxy Host et vérifier son accès. Pour une première installation
+ou en cas de problème, publier temporairement `127.0.0.1:81:81` et redéployer
+la stack, puis utiliser le tunnel SSH décrit dans
+[certificats et HTTPS](/wiki/linux/system/certificats#ca-locale-avec-mkcert).
+Sans cette publication, le tunnel vers le port `81` de l'hôte ne fonctionne
+pas, même depuis le Raspberry en SSH ou VNC.
+
+Dans **Hosts > Proxy Hosts**, ajouter par exemple :
 
 | Domain Names   | Scheme | Forward Host   | Forward Port |
 | -------------- | ------ | -------------- | -----------: |
@@ -690,12 +705,57 @@ Après le déploiement, l'interface d'administration est disponible sur
 
 Activer **Websockets Support** si l'application en a besoin. Pour les autres
 applications, ajouter un proxy host avec le même principe, en utilisant le
-port et le protocole de chaque application. Sans certificat HTTPS configuré,
+port et le protocole de chaque application. La destination dans NPM est
+l'adresse **interne** de l'application, distincte du nom public que saisit le
+navigateur :
+
+- **Domain Names** : le nom local défini dans Pi-hole, par exemple
+  `forgejo.rpi5`.
+- **Forward Hostname / IP** : le nom du service sous `services:` dans son
+  YAML, par exemple `forgejo`. Docker le résout sur le réseau partagé
+  `proxy-services`, auquel NPM et l'application doivent être connectés. Un
+  `container_name` peut aussi servir de nom, comme `wanderer-web` pour le
+  service Wanderer nommé `web`. Éviter les noms ou alias identiques sur le
+  réseau partagé.
+- **Forward Port** : le port sur lequel l'application écoute **dans le
+  conteneur**. Dans un ancien mapping `8082:8080`, `8082` est le port de
+  l'hôte et `8080` celui à utiliser dans NPM.
+- **Scheme** : le protocole utilisé entre NPM et l'application, indépendant
+  du HTTPS entre le navigateur et NPM.
+
+Destinations correspondant aux exemples de ce document :
+
+| Service | Scheme | Forward Hostname / IP | Forward Port |
+| ------- | ------ | --------------------- | -----------: |
+| Calibre Web | `http` | `calibre-web` | `8083` |
+| Forgejo | `http` | `forgejo` | `3000` |
+| RomM | `http` | `romm` | `8080` |
+| Wanderer | `http` | `wanderer-web` | `3000` |
+| Cooklang | `http` | `cookcli` | `9080` |
+| Syncthing | `http` | `syncthing` | `8384` |
+| Portainer | `https` | `portainer` | `9443` |
+| Pi-hole en mode `host` | `http` | `192.168.1.92` | `8085` |
+| Administration NPM | `http` | `127.0.0.1` | `81` |
+
+Adapter ces valeurs si les noms ou ports de la stack diffèrent. Pi-hole en
+mode `host` utilise l'adresse du Raspberry Pi, pas un nom sur le réseau
+Docker. Pour l'administration NPM, `127.0.0.1` désigne le conteneur NPM
+lui-même. Portainer utilise HTTPS aussi entre NPM et le conteneur ; ce
+chiffrement ne garantit pas à lui seul la vérification de son certificat.
+
+Avant de retirer un port publié, remplacer l'ancienne destination IP et port
+de l'hôte par la destination interne, enregistrer puis tester HTTPS et les
+clients. Sinon, le proxy peut répondre **502 Bad Gateway** une fois le port
+supprimé. En cas de 502, vérifier aussi le réseau partagé et que l'application
+écoute sur le port indiqué.
+
+Sans certificat HTTPS configuré,
 utiliser par exemple `http://calibre.rpi5/`. Pour configurer HTTPS avec un
 certificat local ou Let's Encrypt, voir [certificats et HTTPS](/wiki/linux/system/certificats).
 
-Ne pas exposer le port `81` sur Internet. Il sert uniquement à administrer
-Nginx Proxy Manager depuis le réseau local.
+Le port `80` n'est pas indispensable à HTTPS lui-même, mais il est conservé
+pour rediriger HTTP vers HTTPS. Le port `81` reste accessible dans le conteneur
+pour le Proxy Host d'administration, sans être publié sur l'hôte.
 
 #### HTTPS pour les services Docker
 {: .no_toc}
@@ -723,11 +783,13 @@ secrets. Chaque redéploiement peut interrompre brièvement le service concerné
 1. **Configurer le certificat.** Suivre les étapes
    [CA locale avec mkcert](/wiki/linux/system/certificats#ca-locale-avec-mkcert)
    sur Mint : créer le certificat pour `calibre.rpi5`, l'importer dans Nginx
-   Proxy Manager via le tunnel SSH, puis le sélectionner dans l'onglet
+   Proxy Manager via son interface HTTPS ou le tunnel SSH, puis le sélectionner dans l'onglet
    **SSL** du Proxy Host. Si le certificat est déjà installé et sélectionné,
-   ne pas le recréer. Pour la migration initiale, conserver
-   `192.168.1.92:8083` comme destination et laisser **Force SSL** et HSTS
-   désactivés.
+   ne pas le recréer. Si le proxy utilise déjà `192.168.1.92:8083` et que ce
+   port est publié, conserver cette destination jusqu'à l'étape 4. Sinon,
+   connecter d'abord les deux conteneurs au réseau partagé et utiliser la
+   destination de l'étape 4. Ne pas activer HSTS avant d'avoir vérifié les
+   clients.
 
    Tester `https://calibre.rpi5/` sur Mint, puis installer le certificat
    racine public sur Android et tester dans son navigateur. Tester aussi
@@ -750,7 +812,7 @@ secrets. Chaque redéploiement peut interrompre brièvement le service concerné
 
 3. **Connecter Calibre.** Dans Portainer, éditer la stack Calibre Web. Si ces
    blocs ne figurent pas déjà dans la stack, ajouter sous le service
-   `calibre-web`, au même niveau que `ports:` :
+   `calibre-web`, au même niveau que `volumes:` :
 
    ```yaml
        networks:
@@ -767,8 +829,8 @@ secrets. Chaque redéploiement peut interrompre brièvement le service concerné
        name: proxy-services
    ```
 
-   Conserver pour l'instant le bloc `ports:` avec `8083:8083` et toutes les
-   autres options, puis redéployer la stack si elle a été modifiée. Le réseau
+   Si la stack publie déjà `8083:8083`, le conserver pour l'instant ; conserver
+   aussi les autres options, puis redéployer si elle a été modifiée. Le réseau
    `default` conserve le réseau d'origine ; si la stack utilise déjà des
    réseaux personnalisés, conserver ceux-ci au lieu de les remplacer.
 
@@ -788,35 +850,27 @@ secrets. Chaque redéploiement peut interrompre brièvement le service concerné
    Enregistrer et retester `https://calibre.rpi5/` et OPDS depuis les clients.
    Si une erreur 502 apparaît, vérifier que les deux conteneurs sont présents
    dans `docker network inspect proxy-services` et que Calibre est démarré.
-   Le port `8083` est encore accessible directement à cette étape.
+   Si le port `8083` est encore publié, il reste accessible directement.
 
-5. **Bloquer l'accès HTTP au Proxy Host.** Une fois HTTPS vérifié, ajouter dans
-   l'onglet **Advanced** du Proxy Host :
-
-   ```nginx
-   if ($scheme = http) {
-       return 403;
-   }
-   ```
-
-   Enregistrer en laissant **Force SSL** désactivé : HTTP répondra par une
-   erreur plutôt que d'afficher Calibre ou de rediriger. Le port `80` reste
-   ouvert pour les autres Proxy Hosts ; cette règle ne s'applique qu'à
-   `calibre.rpi5`. Vérifier depuis Mint :
+5. **Rediriger HTTP vers HTTPS.** Une fois HTTPS vérifié, activer **Force SSL**
+   dans le Proxy Host. HTTP sera redirigé vers HTTPS ; la première requête HTTP
+   peut toutefois être transmise en clair. Vérifier depuis Mint :
 
    ```sh
    curl -I http://calibre.rpi5/
    curl -I https://calibre.rpi5/
    ```
 
-   La première réponse doit être `403`, et la seconde ne doit pas présenter
-   d'erreur de certificat. Vérifier également l'ouverture et la connexion dans
-   le navigateur. Ne pas activer HSTS avant d'avoir vérifié tous les clients.
+   La première réponse doit rediriger vers HTTPS, et la seconde ne doit pas
+   présenter d'erreur de certificat. Vérifier également l'ouverture et la
+   connexion dans le navigateur. Ne pas activer HSTS avant d'avoir vérifié tous
+   les clients.
 
-6. **Supprimer le port direct.** Seulement après ces vérifications, supprimer
-   la ligne `8083:8083` du bloc `ports:` de la stack Calibre Web, puis
-   supprimer le bloc `ports:` s'il est vide et
-   redéployer. Depuis Mint, vérifier que `https://calibre.rpi5/` et OPDS
+6. **Supprimer le port direct.** Seulement après ces vérifications, si le port
+   est encore publié, supprimer la ligne `8083:8083` du bloc `ports:` de la
+   stack Calibre Web, puis supprimer le bloc `ports:` s'il est vide et
+   redéployer. L'exemple Calibre ci-dessus ne le publie déjà plus. Depuis Mint,
+   vérifier que `https://calibre.rpi5/` et OPDS
    fonctionnent toujours, et que `http://192.168.1.92:8083/` n'est plus
    accessible. Par exemple :
 
@@ -836,8 +890,8 @@ En cas d'échec, rétablir le bloc suivant dans le service Calibre et redéploye
 ```
 
 Puis remettre `192.168.1.92` comme destination du Proxy Host si
-nécessaire. Pour rétablir aussi l'accès HTTP par le nom, retirer la règle
-`return 403` dans **Advanced**. Refaire les vérifications avant de réessayer.
+nécessaire. Pour rétablir aussi l'accès HTTP par le nom, désactiver **Force
+SSL**. Refaire les vérifications avant de réessayer.
 Ne pas retirer le réseau partagé tant qu'un Proxy Host en dépend.
 
 L'absence de port publié limite l'accès depuis le réseau local avec la
@@ -855,8 +909,8 @@ Pour chacun :
 2. Ajouter le nom dans Pi-hole, connecter le service web au réseau partagé en
    conservant ses réseaux existants, et configurer son Proxy Host avec le nom
    et le port internes du conteneur.
-3. Tester HTTPS et les clients avant de bloquer HTTP pour ce Proxy Host et de
-   retirer son port web publié. Conserver les ports non web nécessaires, comme
+3. Tester HTTPS et les clients avant d'activer **Force SSL** pour ce Proxy Host
+   et de retirer son port web publié. Conserver les ports non web nécessaires, comme
    SSH pour Forgejo ou la synchronisation pour Syncthing. Vérifier également
    les réglages propres au service, par exemple ses URL et CORS.
 

@@ -69,17 +69,21 @@ la confiance reste à vérifier sans exception de certificat.
    Le nom doit correspondre exactement à l'URL et au nom configuré dans
    Pi-hole et Nginx Proxy Manager. Protéger la clé serveur `romm-key.pem` et
    ne pas la mettre dans Git.
-3. Comme l'administration de Nginx Proxy Manager utilise HTTP sur le port
-   `81`, ouvrir un tunnel SSH depuis Mint pour ne pas transmettre la clé en
-   clair sur le réseau :
+3. Ouvrir l'interface HTTPS d'administration de Nginx Proxy Manager, par
+   exemple `https://npm.rpi5/`. Si elle n'est pas encore configurée ou est
+   inaccessible, publier temporairement `127.0.0.1:81:81` dans sa stack et la
+   redéployer. Puis ouvrir un tunnel SSH depuis Mint pour éviter de transmettre
+   la clé en clair sur le réseau :
 
    ```bash
    ssh -N -L 8181:127.0.0.1:81 UTILISATEUR@192.168.1.92
    ```
 
-4. Le tunnel ouvert, accéder à `http://localhost:8181`, puis importer le
-   certificat et la clé serveur dans **SSL Certificates > Add SSL Certificate >
-   Custom**. Sélectionner le certificat dans l'onglet **SSL** du Proxy Host.
+4. Dans l'interface HTTPS, ou à `http://localhost:8181` si le tunnel est
+   ouvert, importer le certificat et la clé serveur dans **SSL Certificates >
+   Add SSL Certificate > Custom**. Sélectionner le certificat dans l'onglet
+   **SSL** du Proxy Host. Une fois l'accès HTTPS d'administration vérifié,
+   retirer la publication temporaire du port `81` et redéployer.
 5. Vérifier `https://romm.rpi5/` (adapter le nom) et les applications clientes
    sans exception de certificat avant de retirer l'accès direct. Laisser
    **Force SSL** désactivé si HTTP doit être refusé plutôt que redirigé.
