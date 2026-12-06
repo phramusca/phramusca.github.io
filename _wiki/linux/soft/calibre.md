@@ -72,11 +72,11 @@ Le pilote "dossier"/Android de Calibre ne synchronise **ni collections ni état 
 
 ### OPDS
 
-Le flux OPDS est accessible à l'adresse : `http://rpi5.local:8083/opds`
-
-Après la [migration HTTPS de Calibre Web](/wiki/docker#test-https-pour-calibre-web),
-utiliser à la place `https://calibre.rpi5/opds` et vérifier que l'application
-de lecture accepte le certificat local.
+Après la [configuration HTTPS de Calibre Web](/wiki/docker#https-pour-les-services-docker),
+le flux OPDS est accessible à l'adresse `https://calibre.rpi5/opds`.
+Vérifier que l'application de lecture accepte le certificat local. L'ancienne
+adresse `http://rpi5.local:8083/opds` reste accessible uniquement tant que le
+port direct est publié.
 
 ### calibre-web
 
@@ -84,9 +84,9 @@ de lecture accepte le certificat local.
 
 <https://github.com/janeczku/calibre-web#calibre-web>
 
-<http://rpi5.local:8083/>
+<https://calibre.rpi5/>
 
-<http://rpi5.local:8083/opds>
+<https://calibre.rpi5/opds>
 
 ### Configuration OPDS
 
@@ -94,7 +94,7 @@ Pour ajouter le catalogue OPDS dans une application :
 
 1. Ouvrir l'application de lecture
 2. Aller dans les paramètres / bibliothèques / catalogues OPDS (selon l'application)
-3. Ajouter un nouveau catalogue avec l'URL : `http://rpi5.local:8083/opds`
+3. Ajouter un nouveau catalogue avec l'URL : `https://calibre.rpi5/opds`
 4. Si authentification requise, utiliser les identifiants Calibre-Web
 
 ### Applications pour lire OPDS sur Android Boox

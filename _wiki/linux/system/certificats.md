@@ -24,74 +24,83 @@ le proxy utilise HTTP vers l'application, ce second trajet n'est pas chiffré.
 
 ## CA locale avec mkcert
 
-[mkcert](https://github.com/FiloSottile/mkcert) est un outil destiné au
-développement local. Il peut aussi servir pour des appareils personnels de
-confiance, sans domaine public ni port ouvert sur Internet. Installer une CA
-locale donne toutefois un pouvoir important à sa clé privée : si elle fuit,
-un attaquant peut produire des certificats acceptés par les appareils qui
-approuvent cette CA. Pour des clients qu'on ne contrôle pas, préférer une CA
+[mkcert](https://github.com/FiloSottile/mkcert), destiné au développement
+local, permet aussi d'utiliser une CA pour ses appareils personnels sans domaine
+public. Si sa clé privée fuit, un attaquant peut créer des certificats acceptés
+par ces appareils : pour des clients qu'on ne contrôle pas, préférer une CA
 publique.
 
-Sur Linux Mint, dans un terminal du PC et non du dev container :
+**Une seule fois**, sur Linux Mint, dans un terminal du PC et non du dev
+container :
 
 ```bash
 sudo apt install mkcert libnss3-tools
 mkcert -install
-mkcert -cert-file calibre.pem -key-file calibre-key.pem calibre.rpi5
 ```
 
-Le nom doit être exactement celui défini dans Pi-hole et Nginx Proxy Manager.
-`mkcert -install` crée et installe une CA locale sur Mint ; redémarrer Firefox.
-Si sa version ou son installation utilise un magasin séparé non pris en charge,
-importer la CA dans les paramètres de certificats de Firefox.
+`mkcert -install` crée et installe la CA sur Mint ; redémarrer Firefox. Si le
+magasin de Firefox n'est pas pris en charge, y importer la CA manuellement. Pour
+une demande « NSS Certificate DB », utiliser le mot de passe principal de
+Firefox s'il existe, ou essayer Entrée sinon.
 
-`mkcert -CAROOT` affiche le répertoire de la CA :
+`mkcert -CAROOT` indique où trouver `rootCA.pem` (certificat public à installer
+sur les clients) et `rootCA-key.pem` (**clé privée**, à ne jamais partager ni
+importer dans Nginx Proxy Manager). Protéger cette clé et en conserver une
+sauvegarde chiffrée ; ne pas la mettre dans Git.
 
-- `rootCA.pem` est le certificat public de la CA à installer sur les clients ;
-- `rootCA-key.pem` est sa **clé privée** : ne jamais la partager ni la
-  transférer à Nginx Proxy Manager. Conserver une sauvegarde protégée.
-- `calibre.pem` et `calibre-key.pem`, créés dans le répertoire courant, sont
-  le certificat du serveur et sa clé privée. Protéger également cette clé.
+Sur Android, transférer uniquement `rootCA.pem` par un moyen sûr et l'installer
+comme certificat d'autorité. Une CA déjà approuvée ne doit pas être réinstallée
+pour chaque service, mais certaines applications Android n'acceptent pas les CA
+ajoutées par l'utilisateur. Chrome a reconnu la CA pour Calibre ; dans Firefox,
+la confiance reste à vérifier sans exception de certificat.
 
-Dans Nginx Proxy Manager, sous **SSL Certificates > Add SSL Certificate >
-Custom**, importer `calibre.pem` et `calibre-key.pem`, puis sélectionner ce
-certificat dans l'onglet **SSL** du Proxy Host `calibre.rpi5`. L'interface
-d'administration étant en HTTP sur le port `81`, effectuer cet import via un
-tunnel SSH depuis Mint plutôt que transmettre la clé en clair sur le réseau :
+**Pour chaque nouveau service** :
 
-```bash
-ssh -N -L 8181:127.0.0.1:81 UTILISATEUR@192.168.1.92
-```
+1. Ajouter son nom dans Pi-hole et configurer son Proxy Host dans Nginx Proxy
+   Manager. Voir la [procédure Docker](/wiki/docker#https-pour-les-services-docker)
+   pour le réseau partagé et la suppression de l'accès HTTP direct.
+2. Sur le même compte Mint et avec la même CA, générer son certificat en
+   adaptant les noms de fichiers et le nom DNS. Par exemple pour `romm.rpi5` :
 
-Laisser le tunnel ouvert et accéder à `http://localhost:8181`. Tester ensuite
-`https://calibre.rpi5/` depuis Mint avant d'activer **Force SSL**. Ne pas
-activer HSTS avant d'avoir vérifié tous les clients.
+   ```bash
+   mkcert -cert-file romm.pem -key-file romm-key.pem romm.rpi5
+   ```
 
-Sur Android, transférer uniquement `rootCA.pem` par un moyen sûr, puis
-l'installer comme certificat d'autorité dans les paramètres de sécurité ; le
-chemin exact varie selon l'appareil. Vérifier la confiance dans le navigateur :
-les applications Android ne font pas toutes confiance aux CA ajoutées par
-l'utilisateur. Les autres appareils ont également besoin de la CA. Pour un
-autre nom, générer et importer un certificat couvrant ce nom, depuis le même
-compte Mint et avec la même CA. Les clients qui lui font déjà confiance n'ont
-pas à la réinstaller.
+   Le nom doit correspondre exactement à l'URL et au nom configuré dans
+   Pi-hole et Nginx Proxy Manager. Protéger la clé serveur `romm-key.pem` et
+   ne pas la mettre dans Git.
+3. Comme l'administration de Nginx Proxy Manager utilise HTTP sur le port
+   `81`, ouvrir un tunnel SSH depuis Mint pour ne pas transmettre la clé en
+   clair sur le réseau :
 
-Un certificat peut couvrir plusieurs noms précis, par exemple :
+   ```bash
+   ssh -N -L 8181:127.0.0.1:81 UTILISATEUR@192.168.1.92
+   ```
+
+4. Le tunnel ouvert, accéder à `http://localhost:8181`, puis importer le
+   certificat et la clé serveur dans **SSL Certificates > Add SSL Certificate >
+   Custom**. Sélectionner le certificat dans l'onglet **SSL** du Proxy Host.
+5. Vérifier `https://romm.rpi5/` (adapter le nom) et les applications clientes
+   sans exception de certificat avant de retirer l'accès direct. Laisser
+   **Force SSL** désactivé si HTTP doit être refusé plutôt que redirigé.
+
+Un certificat peut aussi couvrir plusieurs noms précis :
 
 ```bash
 mkcert -cert-file services.pem -key-file services-key.pem calibre.rpi5 romm.rpi5
 ```
 
-Adapter la liste aux noms réellement configurés. Importer ce certificat et sa
-clé dans Nginx Proxy Manager, puis le sélectionner pour chaque Proxy Host.
-Pour ajouter un nom qui n'est pas dans la liste, générer et importer un
-nouveau certificat ou un certificat séparé.
+Il faut alors le sélectionner pour chaque Proxy Host. Pour un nouveau nom,
+générer un certificat séparé ou un nouveau certificat avec tous les noms.
+Surveiller l'expiration des certificats et les renouveler en les générant et
+important à nouveau. Si la clé de la CA est perdue, une nouvelle CA devra être
+approuvée sur chaque client ; si elle est compromise, retirer la confiance
+accordée à l'ancienne CA et remplacer les certificats concernés.
 
-Les certificats générés par mkcert expirent : surveiller leur date et les
-renouveler en les générant et les important à nouveau. Protéger et sauvegarder
-la clé de la CA ; si elle est perdue, une nouvelle CA devra être approuvée sur
-chaque client. En cas de compromission, supprimer la confiance accordée à
-l'ancienne CA sur chaque appareil et remplacer les certificats concernés.
+**HSTS** demande aux navigateurs de n'utiliser que HTTPS pour un nom pendant
+une durée déterminée, sans permettre de passer outre une erreur de certificat.
+Ne l'activer qu'après vérification de tous les clients : en cas de problème de
+certificat, le navigateur peut bloquer l'accès jusqu'à expiration de cette durée.
 
 ## Let's Encrypt et domaine public
 

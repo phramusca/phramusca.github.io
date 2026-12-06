@@ -104,6 +104,11 @@ sudo apt-get purge docker-ce docker-ce-cli containerd.io docker-buildx-plugin do
 
 ## Docker Compose
 
+Les exemples des services web utilisent généralement le réseau partagé
+`proxy-services`. Déployer d'abord la stack Nginx Proxy Manager, qui le crée.
+Pi-hole en mode `host` fait exception. Les ports existants restent publiés :
+chaque service pourra être migré vers HTTPS séparément.
+
 ### Portainer CE
 
 Vérifier la **compatibilité** entre la version du moteur Docker et Portainer sur [les prérequis Portainer](https://docs.portainer.io/start/requirements-and-prerequisites) (les exigences évoluent avec les versions).
@@ -123,6 +128,14 @@ services:
       - ${VOLUME_PATH}/portainer:/data
     ports:
       - "9443:9443"
+    networks:
+      - default
+      - proxy-services
+
+networks:
+  proxy-services:
+    external: true
+    name: proxy-services
 ```
 
 Avec fichier `.env` :
@@ -147,6 +160,15 @@ services:
       - ${VOLUME_PATH}/forgejo/data:/data
     ports:
       - 3000:3000
+      - 2222:2222 # SSH Git
+    networks:
+      - default
+      - proxy-services
+
+networks:
+  proxy-services:
+    external: true
+    name: proxy-services
 ```
 
 Avec fichier `.env` :
@@ -155,75 +177,62 @@ Avec fichier `.env` :
   VOLUME_PATH="/chemin/avec des espaces"
 ```
 
-#### Se connecter aux repos git avec `ssh`
+#### Accès web HTTPS et Git en SSH
 {: .no_toc}
 
-1. **Configuration de Forgejo**
+L'interface web et Git en HTTPS passent par Nginx Proxy Manager. Git en SSH
+reste indépendant et utilise le port `2222` directement ; conserver ce port
+publié même après la suppression éventuelle du port web `3000`.
 
-   - Modifier le fichier `/data/gitea/conf/app.ini` pour activer le serveur SSH intégré de Forgejo sur le port 2222:
+1. Pour le web, ajouter par exemple `forgejo.rpi5` dans Pi-hole, créer son
+   certificat et configurer son Proxy Host vers `http://forgejo:3000` : voir
+   la [procédure HTTPS](#https-pour-les-services-docker).
+2. Dans le fichier `/data/gitea/conf/app.ini` du conteneur, adapter les
+   paramètres existants de la section `[server]` (sans créer une seconde
+   section). Par exemple :
 
-     ```ini
-     [server]
-     DOMAIN = rpi5.local
-     SSH_DOMAIN = rpi5.local
-     START_SSH_SERVER = true
-     SSH_LISTEN_PORT = 2222
-     ```
+   ```ini
+   [server]
+   DOMAIN = forgejo.rpi5
+   ROOT_URL = https://forgejo.rpi5/
+   SSH_DOMAIN = rpi5.local
+   START_SSH_SERVER = true
+   SSH_PORT = 2222
+   SSH_LISTEN_PORT = 2222
+   ```
 
-   - Modifier le fichier `docker-compose.yml` pour exposer le port 2222:
+   `ROOT_URL` est l'adresse publique du web ; `SSH_DOMAIN` est le nom utilisé
+   pour Git en SSH. `SSH_PORT` indique le port affiché dans les URL de clonage,
+   tandis que `SSH_LISTEN_PORT` est le port d'écoute dans le conteneur.
+   Conserver les autres réglages existants et redémarrer Forgejo. Le mapping
+   `2222:2222` de la stack correspond à ces deux ports. Tester ensuite HTTPS
+   avant de retirer le port web publié.
+3. Ajouter la clé publique du client dans Forgejo (**Settings > SSH Keys**),
+   puis tester :
 
-      ```yaml
-      ports:
-        - "3000:3000"
-        - "2222:2222"
-      ```
+   ```bash
+   ssh -p 2222 git@rpi5.local
+   ```
 
-   - Redémarrer le conteneur Docker pour prendre en compte la nouvelle configuration.
+   Vérifier l'empreinte de la clé hôte avant de l'accepter à la première
+   connexion. Un message de bienvenue indiquant que Forgejo ne fournit pas
+   d'accès shell confirme l'authentification ; la commande peut retourner un
+   code non nul.
+4. Aucun fichier `~/.ssh/config` n'est nécessaire : utiliser l'URL SSH affichée
+   par Forgejo, qui inclut le port. Pour un dépôt déjà cloné, remplacer l'URL
+   du remote si besoin :
 
-1. **Configuration du client SSH**
+   ```bash
+   git remote set-url origin ssh://git@rpi5.local:2222/UTILISATEUR/DEPOT.git
+   git ls-remote origin
+   ```
 
-   - Créer l'hôte `forgejo` dans `~/.ssh/config` sur la machine cliente :
-
-      ```config
-      # Pour Git/Forgejo (git@rpi5.local)
-      Host forgejo
-        HostName rpi5.local
-        User git
-        Port 2222
-      ```
-
-   - Changer l'URL du remote Git :
-
-     ```bash
-     git remote set-url origin git@forgejo:phramusca/taratata-downloader.git
-     ```
-
-   - Ajouter la clé publique du client dans l'interface web Forgejo (Settings > SSH Keys).
-
-   - Tester la connexion SSH :
-
-      ```bash
-      ssh git@rpi5.local -p 2222
-      ```
-
-      ou
-
-      ```bash
-      ssh git@forgejo
-      ```
-
-     Ce qui doit donner un message du genre:
-
-      ```text
-      PTY allocation request failed on channel 0
-      Hi there, xxxxxx! You've successfully authenticated with the key named yyyyy, but Forgejo does not provide shell access.
-      If this is unexpected, please log in with password and setup Forgejo under another user.
-      Connection to rpi5.local closed.
-      ```
-
-   - Tester les commandes Git (`git fetch`, `git pull`, `git push`, ...) qui doivent fonctionner sans demander de mot de passe.
+   Adapter l'utilisateur et le dépôt, ou copier l'URL depuis Forgejo. Une clé
+   privée protégée peut toujours demander sa phrase secrète.
 
 ### Lazy Docker
+
+> Je n'utilise pas Lazy Docker mais Portainer pour gérer mes conteneurs Docker.
 
 [Documentation d'installation](https://github.com/jesseduffield/lazydocker?tab=readme-ov-file#docker)
 
@@ -270,7 +279,7 @@ volumes:
 
 services:
   romm:
-    image: rommapp/romm:3.7.3
+    image: rommapp/romm:5.2.0
     container_name: romm
     restart: unless-stopped
     environment:
@@ -278,11 +287,15 @@ services:
       - DB_NAME=romm # doit correspondre à MYSQL_DATABASE dans MariaDB
       - DB_USER=romm-user # doit correspondre à MYSQL_USER dans MariaDB
       - DB_PASSWD=${DB_PASSWD} # doit correspondre à MYSQL_PASSWORD dans MariaDB
-      - ROMM_AUTH_SECRET_KEY=${ROMM_AUTH_SECRET_KEY} # clé : openssl rand -hex 32
+      - ROMM_AUTH_SECRET_KEY=${ROMM_AUTH_SECRET_KEY} # Générer un clé avec `openssl rand -hex 32`
       - IGDB_CLIENT_ID=${IGDB_CLIENT_ID} # créer un ID et un secret sur IGDB
       - IGDB_CLIENT_SECRET=${IGDB_CLIENT_SECRET} # https://api-docs.igdb.com/#account-creation
       - MOBYGAMES_API_KEY=${MOBYGAMES_API_KEY} # https://www.mobygames.com/info/api/
       - STEAMGRIDDB_API_KEY=${STEAMGRIDDB_API_KEY} # https://github.com/rommapp/romm/wiki/Generate-API-Keys#steamgriddb
+      - SCREENSCRAPER_USER=${SCREENSCRAPER_USER}
+      - SCREENSCRAPER_PASSWORD=${SCREENSCRAPER_PASSWORD}
+      - LAUNCHBOX_API_ENABLED=true
+      - DISABLE_DOWNLOAD_ENDPOINT_AUTH=true
     volumes:
       - ${VOLUME_PATH}/cache/romm_resources:/romm/resources # ressources IGDB (jaquettes, captures, etc.)
       - ${VOLUME_PATH}/cache/romm_redis_data:/redis-data # cache pour les tâches en arrière-plan
@@ -290,12 +303,15 @@ services:
       - ${VOLUME_PATH}/assets:/romm/assets # sauvegardes et états uploadés, etc.
       - ${VOLUME_PATH}/config:/romm/config # répertoire du config.yml
     ports:
-      - 80:8080
+      - 8082:8080
+    networks:
+      - default
+      - proxy-services
     depends_on:
       - romm-db
 
   romm-db:
-    image: linuxserver/mariadb:10.11.8
+    image: linuxserver/mariadb:11.4.8
     container_name: romm-db
     restart: unless-stopped
     environment:
@@ -308,7 +324,16 @@ services:
       - MYSQL_PASSWORD=${DB_PASSWD}
     volumes:
       - ${VOLUME_PATH}/mariadb/config:/config
+
+networks:
+  proxy-services:
+    external: true
+    name: proxy-services
 ```
+
+Le port hôte `80` de cet exemple entre en conflit avec Nginx Proxy Manager :
+conserver le port déjà utilisé par RomM s'il est différent, par exemple
+`8082:8080`. La base de données reste uniquement sur le réseau de la stack.
 
 Avec fichier `.env` :
 
@@ -321,6 +346,8 @@ IGDB_CLIENT_ID=
 IGDB_CLIENT_SECRET=
 MOBYGAMES_API_KEY=
 STEAMGRIDDB_API_KEY=
+SCREENSCRAPER_USER=
+SCREENSCRAPER_PASSWORD=
 ```
 
 ### Calibre Web
@@ -337,7 +364,15 @@ services:
     volumes:
       - ${VOLUME_PATH}/books:/app/calibre-web/books
       - ${VOLUME_PATH}/config:/config
+    networks:
+      - default
+      - proxy-services
     restart: unless-stopped
+
+networks:
+  proxy-services:
+    external: true
+    name: proxy-services
 ```
 
 Avec fichier `.env` :
@@ -346,8 +381,8 @@ Avec fichier `.env` :
 VOLUME_PATH="/chemin/avec des espaces"
 ```
 
-Pour tester HTTPS et supprimer l'accès HTTP direct depuis le réseau local,
-voir la [procédure Calibre Web](#test-https-pour-calibre-web).
+Pour configurer HTTPS et supprimer l'accès HTTP direct depuis le réseau local,
+voir la [procédure HTTPS](#https-pour-les-services-docker).
 
 ### Wanderer
 
@@ -433,6 +468,7 @@ services:
       - "${WANDERER_WEB_PORT:-3000}:3000"
     networks:
       - wanderer
+      - proxy-services
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "/curl", "--fail", "http://localhost:3000/"]
@@ -444,7 +480,15 @@ services:
 networks:
   wanderer:
     driver: bridge
+  proxy-services:
+    external: true
+    name: proxy-services
 ```
+
+Pour un accès par le proxy, utiliser `wanderer-web:3000` comme destination et
+définir `WANDERER_ORIGIN` avec l'URL HTTPS exacte. Le port web et les ports
+`7700` et `8090` restent publiés dans cet exemple : vérifier leur usage avant
+de les retirer.
 
 Fichier `.env` ([dépôt](https://github.com/open-wanderer/wanderer), [documentation](https://wanderer.to/welcome)) :
 
@@ -497,14 +541,23 @@ services:
     volumes:
       - ${VOLUME_PATH}/recipes:/recipes
     environment:
-      COOK_CORS_ORIGIN: http://rpi5.local:9080
+      COOK_CORS_ORIGIN: ${COOK_CORS_ORIGIN}
     restart: unless-stopped
+    networks:
+      - default
+      - proxy-services
+
+networks:
+  proxy-services:
+    external: true
+    name: proxy-services
 ```
 
 Avec fichier `.env` :
 
 ```ini
 VOLUME_PATH="/chemin/avec des espaces"
+COOK_CORS_ORIGIN="https://cook.rpi5"
 ```
 
 ### Syncthing
@@ -530,6 +583,14 @@ services:
       - 22000:22000/udp
       - 21027:21027/udp
     restart: unless-stopped
+    networks:
+      - default
+      - proxy-services
+
+networks:
+  proxy-services:
+    external: true
+    name: proxy-services
 ```
 
 Avec fichier `.env` :
@@ -578,6 +639,8 @@ Nginx Proxy Manager doit être le seul service qui utilise les ports `80` et
 actuels (par exemple `8082` pour RomM), mais ces ports ne sont plus nécessaires
 dans l'URL des clients.
 
+Cette stack crée le réseau partagé `proxy-services` pour les autres stacks.
+
 ```yaml
 services:
   app:
@@ -602,6 +665,14 @@ services:
     volumes:
       - ${VOLUME_PATH}/data:/data
       - ${VOLUME_PATH}/letsencrypt:/etc/letsencrypt
+    networks:
+      - default
+      - proxy-services
+
+networks:
+  proxy-services:
+    name: proxy-services
+    driver: bridge
 ```
 
 Avec fichier `.env` :
@@ -615,7 +686,7 @@ Après le déploiement, l'interface d'administration est disponible sur
 
 | Domain Names   | Scheme | Forward Host   | Forward Port |
 | -------------- | ------ | -------------- | -----------: |
-| `calibre.rpi5` | `http` | `192.168.1.92` |       `8083` |
+| `calibre.rpi5` | `http` | `calibre-web`  |       `8083` |
 
 Activer **Websockets Support** si l'application en a besoin. Pour les autres
 applications, ajouter un proxy host avec le même principe, en utilisant le
@@ -626,18 +697,21 @@ certificat local ou Let's Encrypt, voir [certificats et HTTPS](/wiki/linux/syste
 Ne pas exposer le port `81` sur Internet. Il sert uniquement à administrer
 Nginx Proxy Manager depuis le réseau local.
 
-#### Test HTTPS pour Calibre Web
+#### HTTPS pour les services Docker
 {: .no_toc}
 
-Objectif : conserver `calibre.rpi5`, chiffrer l'accès depuis les clients et
-supprimer l'accès HTTP direct à Calibre sur le port `8083`. Nginx Proxy
-Manager communique encore en HTTP avec Calibre à l'intérieur d'un réseau
-Docker : ce trajet interne n'est pas chiffré.
+Nginx Proxy Manager est le point d'entrée HTTPS commun aux services. Il
+présente un certificat adapté à chaque nom et transmet les requêtes à
+l'application correspondante. Une seule autorité locale peut signer les
+certificats de plusieurs services ; il suffit de l'approuver une fois par
+client, sous réserve que l'application cliente accepte cette autorité.
 
-Calibre est le premier service à migrer : la même autorité locale, Nginx Proxy
-Manager et le réseau partagé `proxy-services` pourront ensuite servir aux
-autres applications. Chaque service garde son propre Proxy Host et doit être
-testé séparément.
+La procédure ci-dessous utilise Calibre Web comme exemple : conserver
+`calibre.rpi5`, chiffrer l'accès depuis les clients et supprimer l'accès HTTP
+direct à Calibre sur le port `8083`. Nginx Proxy Manager communique encore en
+HTTP avec Calibre à l'intérieur d'un réseau Docker : ce trajet interne n'est
+pas chiffré. Le réseau partagé `proxy-services` et l'autorité locale peuvent
+ensuite servir aux autres services.
 
 La procédure suppose que les deux stacks sont gérées séparément dans
 Portainer, comme dans les exemples ci-dessus, et que Pi-hole résout déjà
@@ -646,35 +720,37 @@ les autres services. Conserver une copie protégée des configurations des
 stacks et de leurs variables avant de les modifier : elles peuvent contenir des
 secrets. Chaque redéploiement peut interrompre brièvement le service concerné.
 
-1. **Créer et tester le certificat.** Suivre les étapes
+1. **Configurer le certificat.** Suivre les étapes
    [CA locale avec mkcert](/wiki/linux/system/certificats#ca-locale-avec-mkcert)
    sur Mint : créer le certificat pour `calibre.rpi5`, l'importer dans Nginx
    Proxy Manager via le tunnel SSH, puis le sélectionner dans l'onglet
-   **SSL** du Proxy Host. Pour l'instant, conserver `192.168.1.92:8083`
-   comme destination et laisser **Force SSL** et HSTS désactivés.
+   **SSL** du Proxy Host. Si le certificat est déjà installé et sélectionné,
+   ne pas le recréer. Pour la migration initiale, conserver
+   `192.168.1.92:8083` comme destination et laisser **Force SSL** et HSTS
+   désactivés.
 
    Tester `https://calibre.rpi5/` sur Mint, puis installer le certificat
    racine public sur Android et tester dans son navigateur. Tester aussi
    `https://calibre.rpi5/opds` dans les applications OPDS utilisées :
    certaines applications Android ne font pas confiance aux CA installées
    par l'utilisateur. Ne pas supprimer l'accès direct tant que les clients
-   nécessaires ne fonctionnent pas.
+   nécessaires ne fonctionnent pas. Une exception de certificat dans un
+   navigateur ne prouve pas qu'il approuve l'autorité.
 
-2. **Créer un réseau partagé.** Sur le Raspberry Pi, créer une fois un réseau
-   bridge Docker :
+2. **Déployer le réseau partagé.** Dans Portainer, ajouter à la stack Nginx
+   Proxy Manager les blocs `networks` de son exemple ci-dessus, puis la
+   redéployer. Portainer crée ainsi `proxy-services` automatiquement ; il
+   n'est pas nécessaire de le créer à la main. Le service `app` garde aussi son
+   réseau `default`, ou ses réseaux personnalisés s'il en utilise.
 
-   ```sh
-   docker network create proxy-services
-   ```
+   Si `proxy-services` a déjà été créé séparément, vérifier qu'il s'agit du bon
+   réseau avec `docker network inspect proxy-services` et le déclarer dans la
+   stack Nginx Proxy Manager avec `external: true` et `name: proxy-services`,
+   comme dans l'exemple Calibre ci-dessous. Ne pas supprimer un réseau utilisé.
 
-   S'il existe déjà, vérifier qu'il s'agit bien du réseau voulu avec
-   `docker network inspect proxy-services` ; ne pas le supprimer s'il est
-   utilisé. Ce réseau permettra aux deux conteneurs de se joindre par leur
-   nom sans publier le port Calibre.
-
-3. **Connecter les deux stacks.** Dans Portainer, éditer d'abord la stack
-   Calibre Web. Ajouter sous le service `calibre-web`, au même niveau que
-   `ports:` :
+3. **Connecter Calibre.** Dans Portainer, éditer la stack Calibre Web. Si ces
+   blocs ne figurent pas déjà dans la stack, ajouter sous le service
+   `calibre-web`, au même niveau que `ports:` :
 
    ```yaml
        networks:
@@ -691,13 +767,14 @@ secrets. Chaque redéploiement peut interrompre brièvement le service concerné
        name: proxy-services
    ```
 
-   Conserver pour l'instant le bloc `ports:` avec `8083:8083` et toutes les autres
-   options, puis redéployer la stack. Dans la stack Nginx Proxy Manager,
-   ajouter les mêmes blocs sous le service `app` et en fin de stack, puis
-   redéployer. Adapter le nom du service s'il diffère dans Portainer. Le réseau
-   `default` conserve le réseau d'origine de chaque stack ; si une stack
-   utilise déjà des réseaux personnalisés, conserver ceux-ci au lieu de les
-   remplacer.
+   Conserver pour l'instant le bloc `ports:` avec `8083:8083` et toutes les
+   autres options, puis redéployer la stack si elle a été modifiée. Le réseau
+   `default` conserve le réseau d'origine ; si la stack utilise déjà des
+   réseaux personnalisés, conserver ceux-ci au lieu de les remplacer.
+
+   Le réseau partagé appartient à la stack Nginx Proxy Manager dans cet
+   exemple. Déployer celle-ci avant les stacks qui le déclarent externe ; ne
+   pas supprimer son réseau tant que d'autres conteneurs l'utilisent.
 
 4. **Faire passer Calibre par le réseau partagé.** Dans Nginx Proxy Manager,
    modifier le Proxy Host `calibre.rpi5` :
@@ -711,7 +788,7 @@ secrets. Chaque redéploiement peut interrompre brièvement le service concerné
    Enregistrer et retester `https://calibre.rpi5/` et OPDS depuis les clients.
    Si une erreur 502 apparaît, vérifier que les deux conteneurs sont présents
    dans `docker network inspect proxy-services` et que Calibre est démarré.
-   Le port `8083` est encore accessible directement pendant ce test.
+   Le port `8083` est encore accessible directement à cette étape.
 
 5. **Bloquer l'accès HTTP au Proxy Host.** Une fois HTTPS vérifié, ajouter dans
    l'onglet **Advanced** du Proxy Host :
@@ -734,7 +811,7 @@ secrets. Chaque redéploiement peut interrompre brièvement le service concerné
 
    La première réponse doit être `403`, et la seconde ne doit pas présenter
    d'erreur de certificat. Vérifier également l'ouverture et la connexion dans
-   le navigateur. Ne pas activer HSTS pendant le test.
+   le navigateur. Ne pas activer HSTS avant d'avoir vérifié tous les clients.
 
 6. **Supprimer le port direct.** Seulement après ces vérifications, supprimer
    la ligne `8083:8083` du bloc `ports:` de la stack Calibre Web, puis
@@ -768,7 +845,8 @@ configuration Docker bridge standard ; les conteneurs du réseau partagé et
 l'hôte peuvent toujours joindre Calibre. Vérifier aussi toute configuration de
 routage Docker personnalisée avant de considérer le port isolé.
 
-**Pour les autres services**, réutiliser `proxy-services` sans le recréer.
+**Pour ajouter les autres services**, réutiliser `proxy-services` et Nginx
+Proxy Manager sans les recréer ni redéployer le proxy pour chaque service.
 Pour chacun :
 
 1. Réutiliser la même CA locale pour générer un certificat couvrant le nom
@@ -784,7 +862,10 @@ Pour chacun :
 
 Les services connectés au réseau partagé peuvent communiquer entre eux ; ce
 réseau n'isole pas les applications les unes des autres. N'y connecter que les
-services web nécessaires, sans y ajouter leurs bases de données.
+services web nécessaires, sans y ajouter leurs bases de données. Lazy Docker
+n'a pas d'interface web à connecter. Pour Pi-hole en mode `host`, utiliser
+l'adresse de l'hôte et son port web comme destination du proxy : ce mode ne
+peut pas être combiné avec un réseau Docker supplémentaire.
 
 #### Pi-hole et DNS local
 {: .no_toc}
@@ -806,9 +887,10 @@ Les noms définis par la Livebox, comme `livebox`, ne sont pas nécessairement
 connus de Pi-hole ; l'interface reste accessible par `http://192.168.1.1/`.
 
 Le DNS suffit pour résoudre les noms : Pi-hole n'a pas besoin de fournir le
-DHCP si la box peut annoncer son adresse comme serveur DNS. Le service ci-dessous
-utilise le réseau Docker bridge pour le DNS. Avec la Livebox, il faut l'adapter
-pour que Pi-hole fournisse aussi le DHCP, comme indiqué plus bas.
+DHCP si la box peut annoncer son adresse comme serveur DNS. La configuration
+ci-dessous correspond à la Livebox : Pi-hole utilise le réseau de l'hôte pour
+fournir aussi le DHCP. Les adaptations possibles pour la Freebox sont
+indiquées plus bas.
 
 ```yaml
 # More info at https://github.com/pi-hole/docker-pi-hole/ and https://docs.pi-hole.net/
@@ -816,19 +898,17 @@ services:
   pihole:
     container_name: pihole
     image: pihole/pihole:latest
-    ports:
-      # DNS Ports
-      - "53:53/tcp"
-      - "53:53/udp"
-       # Default HTTP Port
-      - "8085:80/tcp"
-       # Default HTTPs Port. FTL will generate a self-signed certificate
-      - "4435:443/tcp"
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
     environment:
       # Set the appropriate timezone for your location (https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), e.g:
       TZ: 'Europe/Paris'
       FTLCONF_webserver_api_password: ${FTLCONF_webserver_api_password}
+      # If using Docker's default `bridge` network setting the dns listening mode should be set to 'ALL'
       FTLCONF_dns_listeningMode: 'ALL'
+      FTLCONF_dns_interface: 'eth0'
+      FTLCONF_webserver_port: '8085,4435s'
     volumes:
       - ${VOLUME_PATH}:/etc/pihole
     restart: unless-stopped
@@ -843,7 +923,10 @@ FTLCONF_webserver_api_password="votre_mot_de_passe"
 
 Le mode d'écoute `ALL` accepte les requêtes DNS sur toutes les interfaces :
 ne pas exposer le port `53` à Internet. Les ports web `8085` et `4435` évitent
-le conflit avec Nginx Proxy Manager sur `80` et `443`.
+le conflit avec Nginx Proxy Manager sur `80` et `443`. Adapter `eth0` à
+l'interface réseau du Raspberry Pi. En mode `host`, il n'y a ni bloc `ports:`
+ni connexion à `proxy-services` ; pour le proxy, utiliser `192.168.1.92:8085`
+comme destination HTTP.
 
 #### DHCP et IPv6 avec la Freebox
 {: .no_toc}
@@ -857,8 +940,39 @@ plage DHCP. Il n'est pas nécessaire d'activer le DHCP de Pi-hole.
 
 Si Pi-hole fournissait le DHCP avec la Livebox, le désactiver dans
 **Settings > DHCP** avant d'activer celui de la Freebox : sa configuration
-persiste dans son volume Docker. Le mode `host` peut être conservé, ou remplacé
-par le mode bridge ci-dessus.
+persiste dans son volume Docker. Le mode `host` ci-dessus peut être conservé.
+
+Pour revenir en mode bridge si Pi-hole ne fournit plus le DHCP :
+
+1. Dans le service `pihole`, retirer `network_mode: host`, le bloc `cap_add:`
+   et les variables `FTLCONF_dns_interface` et `FTLCONF_webserver_port`.
+   Conserver les autres variables et le volume de données.
+2. Ajouter au service :
+
+   ```yaml
+   ports:
+     - "53:53/tcp"
+     - "53:53/udp"
+     - "8085:80/tcp"
+     - "4435:443/tcp"
+   networks:
+     - default
+     - proxy-services
+   ```
+
+3. Ajouter à la racine de la stack, au même niveau que `services:` :
+
+   ```yaml
+   networks:
+     proxy-services:
+       external: true
+       name: proxy-services
+   ```
+
+   Le réseau doit avoir été créé par la stack Nginx Proxy Manager. Redéployer
+   Pi-hole, vérifier le DNS et l'interface web, puis modifier si nécessaire
+   son Proxy Host pour utiliser `http`, `pihole`, port `80` sur le réseau
+   partagé. Le port `8085` reste accessible directement sur l'hôte.
 
 La Freebox peut également annoncer son propre DNS IPv6 aux clients, qui
 risquent alors de contourner Pi-hole. Dans Freebox OS, l'option **Activer le
@@ -876,26 +990,9 @@ La Livebox ne permet pas ici de choisir Pi-hole comme DNS distribué par son
 DHCP. Pi-hole remplace donc le serveur DHCP IPv4 de la Livebox et annonce
 `192.168.1.92` comme DNS aux clients.
 
-Pour que Pi-hole reçoive les broadcasts DHCP du réseau local, remplacer le
-bloc `ports:` de son service Docker ci-dessus par :
-
-```yaml
-    network_mode: host
-    cap_add:
-      - NET_ADMIN
-```
-
-Ajouter également dans `environment:` :
-
-```yaml
-      FTLCONF_dns_interface: 'eth0'
-      FTLCONF_webserver_port: '8085,4435s'
-```
-
-Adapter `eth0` à l'interface réseau du Raspberry Pi. En mode `host`, Pi-hole
-utilise directement les ports de l'hôte ; ses ports web doivent donc éviter
-ceux de Nginx Proxy Manager. Le simple mapping du port `67` en mode bridge
-ne suffit pas pour recevoir les broadcasts DHCP. Voir la
+La configuration `host` ci-dessus permet à Pi-hole de recevoir les broadcasts
+DHCP du réseau local. Le simple mapping du port `67` en mode bridge ne suffit
+pas pour les recevoir. Voir la
 [documentation Pi-hole](https://docs.pi-hole.net/docker/dhcp/).
 
 Avant de basculer :
