@@ -48,11 +48,45 @@ sur les clients) et `rootCA-key.pem` (**clé privée**, à ne jamais partager ni
 importer dans Nginx Proxy Manager). Protéger cette clé et en conserver une
 sauvegarde chiffrée ; ne pas la mettre dans Git.
 
-Sur Android, transférer uniquement `rootCA.pem` par un moyen sûr et l'installer
-comme certificat d'autorité. Une CA déjà approuvée ne doit pas être réinstallée
-pour chaque service, mais certaines applications Android n'acceptent pas les CA
-ajoutées par l'utilisateur. Chrome a reconnu la CA pour Calibre ; dans Firefox,
-la confiance reste à vérifier sans exception de certificat.
+### Installer la CA sur les autres appareils
+
+Transférer uniquement `rootCA.pem` par un moyen sûr, et vérifier qu'il s'agit
+bien du certificat de sa propre CA avant de lui accorder sa confiance. Une CA
+déjà approuvée ne doit pas être réinstallée pour chaque service.
+
+**Raspberry Pi OS** : pour ajouter la CA au magasin système, adapter le chemin
+du fichier copié sur le Pi :
+
+```bash
+sudo install -m 644 /chemin/vers/rootCA.pem /usr/local/share/ca-certificates/mkcert-local.crt
+sudo update-ca-certificates
+```
+
+Le visualiseur de certificat peut ne pas proposer d'importation système.
+Firefox sur Linux ne fait pas nécessairement confiance au magasin système :
+si nécessaire, importer aussi `rootCA.pem` dans **Paramètres > Vie privée et
+sécurité > Certificats > Afficher les certificats > Autorités > Importer**,
+cocher la confiance pour identifier les sites web, puis redémarrer Firefox.
+
+**Android** : dans les paramètres de l'appareil, chercher **Installer un
+certificat**, puis sélectionner **Certificat d'autorité de certification**
+et le fichier `rootCA.pem`. Selon l'appareil, le chemin passe par **Sécurité
+et confidentialité > Chiffrement et identifiants** ; les intitulés varient.
+La CA est ajoutée aux certificats utilisateur, que certaines applications
+Android n'acceptent pas.
+
+**Firefox Android** : après installation de la CA dans Android :
+
+1. Dans Firefox, ouvrir **Paramètres > À propos de Firefox** et appuyer cinq
+   fois sur le logo Firefox pour activer les paramètres cachés.
+2. Revenir aux paramètres, ouvrir **Secret Settings**, puis activer
+   **Use third party CA certificates**. Les intitulés peuvent varier selon
+   la version, et ce menu peut rester en anglais.
+3. Vérifier l'accès au service HTTPS sans ajouter d'exception de certificat.
+
+Cette option autorise Firefox à faire confiance aux CA tierces installées sur
+l'appareil, pas uniquement à celle de mkcert. Vérifier séparément les autres
+applications clientes : l'installation de la CA ne garantit pas leur confiance.
 
 **Pour chaque nouveau service** :
 
