@@ -57,7 +57,7 @@ Requires=UNITE_DE_MONTAGE.mount
 After=UNITE_DE_MONTAGE.mount
 ```
 
-`Requires=` entraîne le démarrage du montage avec le service et fait échouer le service si le montage échoue ; `After=` impose l'ordre de démarrage. Cette méthode est utilisée pour Docker dans la page [Docker : monter un disque externe avant Docker](/wiki/docker#monter-un-disque-externe-avant-de-lancer-docker).
+`Requires=` entraîne le démarrage du montage avec le service et fait échouer le service si le montage échoue ; `After=` impose l'ordre de démarrage. Cette méthode est utilisée pour Docker dans la page [Docker : monter un disque externe avant Docker](/wiki/docker/disques).
 
 Les gestionnaires systemd système et utilisateur sont distincts : une unité utilisateur ne peut pas déclarer directement `Requires=` sur une unité système de montage. Si un service utilisateur dépend d'un disque monté par systemd système, prévoir une vérification ou une attente adaptée au service ; si une dépendance stricte est nécessaire, déclarer le service et le montage dans le même gestionnaire systemd.
 

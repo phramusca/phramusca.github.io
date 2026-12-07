@@ -27,10 +27,10 @@ Depuis un PC:
 
 - [Pimp My terminal](../linux/system/terminal#pimp-my-terminal)
 - [Installer la mise à jour automatique](#mise-à-jour-automatique)
-- [Installer Docker](/wiki/docker#installation)
-- [Configurer docker](/wiki/docker#monter-un-disque-externe-avant-de-lancer-docker) pour monter les disques externes avant de lancer les images
-- Installer [Portainer](/wiki/docker#portainer-ce) puis les autres [applications docker](/wiki/docker#docker-compose) depuis Portainer.
-- (Configuer le réseau pour [l'accès aux applications Docker par leur nom](/wiki/docker#accéder-aux-applications-docker-par-leur-nom))
+- [Installer Docker](/wiki/docker/installation)
+- [Configurer Docker](/wiki/docker/disques) pour monter les disques externes avant de lancer les images
+- Installer [Portainer](/wiki/docker/services/portainer) puis les autres [applications Docker](/wiki/docker#services) depuis Portainer.
+- Configurer le réseau pour [l'accès aux applications Docker par leur nom](/wiki/docker/reseau-local).
 - [Configurer VNC](#tunnel-ssh-pour-vnc-sur-raspberry-pi-5) (ayant eu dernièrement pleins de problèmes de connexion dues au problème de l'auth (avec un truc appelé pam), j'ai créé un tunnel ssh, ce qui a résolu le problème et me permet de me connecter sans authentification comme pour ssh)
 - Mettre en place la sauvegarde automatique de la base de données JaMuz (voir [rclone-JaMuz.db.sh](../../scripts/rclone-JaMuz.db.sh)) avec un [timer systemd](/wiki/linux/system/systemd#planifier-une-tche-avec-un-timer).
 

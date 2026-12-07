@@ -72,7 +72,7 @@ Le pilote "dossier"/Android de Calibre ne synchronise **ni collections ni état 
 
 ### OPDS
 
-Après la [configuration HTTPS de Calibre Web](/wiki/docker#https-pour-les-services-docker),
+Après la [configuration HTTPS de Calibre Web](/wiki/docker/https),
 le flux OPDS est accessible à l'adresse `https://calibre.rpi5/opds`.
 Vérifier que l'application de lecture accepte le certificat local. L'ancienne
 adresse `http://rpi5.local:8083/opds` reste accessible uniquement tant que le
@@ -80,7 +80,7 @@ port direct est publié.
 
 ### calibre-web
 
-<https://phramusca.github.io/wiki/docker/#calibre-web>
+<https://phramusca.github.io/wiki/docker/services/calibre-web/>
 
 <https://github.com/janeczku/calibre-web#calibre-web>
 

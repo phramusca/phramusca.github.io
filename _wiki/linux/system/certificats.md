@@ -10,7 +10,7 @@ autorité de certification (CA) approuvée par le client. Un fichier PEM peut
 contenir un certificat **ou une clé privée** : son extension ne suffit pas à
 identifier son contenu.
 
-Pour les applications derrière [Nginx Proxy Manager](/wiki/docker#nginx-proxy-manager),
+Pour les applications derrière [Nginx Proxy Manager](/wiki/docker/services/nginx-proxy-manager),
 deux solutions :
 
 | Solution | Noms | Confiance et renouvellement |
@@ -91,7 +91,7 @@ applications clientes : l'installation de la CA ne garantit pas leur confiance.
 **Pour chaque nouveau service** :
 
 1. Ajouter son nom dans Pi-hole et configurer son Proxy Host dans Nginx Proxy
-   Manager. Voir la [procédure Docker](/wiki/docker#https-pour-les-services-docker)
+   Manager. Voir la [procédure Docker](/wiki/docker/https)
    pour le réseau partagé et la suppression de l'accès HTTP direct.
 2. Sur le même compte Mint et avec la même CA, générer son certificat en
    adaptant les noms de fichiers et le nom DNS. Par exemple pour `romm.rpi5` :
