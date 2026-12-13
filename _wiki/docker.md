@@ -23,15 +23,16 @@ Ces services web sont directement connectés à `proxy-services`. Déployer
 d'abord la stack Nginx Proxy Manager, qui crée ce réseau. L'accès direct à
 Portainer peut être rétabli temporairement si nécessaire.
 
-| Service                                          | Utilisation                      |
-| ------------------------------------------------ | -------------------------------- |
-| [Portainer CE](/wiki/docker/services/portainer)  | Gestion des conteneurs et stacks |
-| [Forgejo](/wiki/docker/services/forgejo)         | Dépôts Git                       |
-| [RomM](/wiki/docker/services/romm)               | Bibliothèque de jeux             |
-| [Calibre Web](/wiki/docker/services/calibre-web) | Bibliothèque de livres           |
-| [Wanderer](/wiki/docker/services/wanderer)       | Catalogue de sentiers            |
-| [Cooklang](/wiki/docker/services/cooklang)       | Recettes                         |
-| [Syncthing](/wiki/docker/services/syncthing)     | Synchronisation de fichiers      |
+| Service                                             | Utilisation                      |
+| --------------------------------------------------- | -------------------------------- |
+| [Portainer CE](/wiki/docker/services/portainer)     | Gestion des conteneurs et stacks |
+| [Forgejo](/wiki/docker/services/forgejo)            | Dépôts Git                       |
+| [RomM](/wiki/docker/services/romm)                  | Bibliothèque de jeux             |
+| [Calibre Web](/wiki/docker/services/calibre-web)    | Bibliothèque de livres           |
+| [Wanderer](/wiki/docker/services/wanderer)          | Catalogue de sentiers            |
+| [Cooklang](/wiki/docker/services/cooklang)          | Recettes                         |
+| [Syncthing](/wiki/docker/services/syncthing)        | Synchronisation de fichiers      |
+| [Page d'accueil Nginx](/wiki/docker/services/nginx) | Portail des services             |
 
 ### Cas particuliers
 
