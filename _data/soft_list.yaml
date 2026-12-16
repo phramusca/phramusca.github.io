@@ -21,8 +21,7 @@ categories:
         url_repository: null
         description: Outil Ruby pour mettre à jour la bibliothèque ARC de certains jukebox Archos.
       - nom: dupeGuru
-        apt: null
-        apt_thirdparty: dupeguru
+        apt: dupeguru
         url_internal: null
         url_doc_ubuntu_fr: https://doc.ubuntu-fr.org/dupegurume
         url_website: https://dupeguru.voltaicideas.net/
