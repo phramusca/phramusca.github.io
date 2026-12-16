@@ -1,7 +1,7 @@
 ---
 layout: content
 excerpt: Jouer en VR avec un casque Meta Quest 2 et un volant ThrusthMaster T150, à l'aide de SteamVR et ALVR.
-title: Jouer en VR avec un Quest 2 et un volant
+title: Jouer sur PC Linux en VR avec un Quest 2 (ALVR) et un volant
 ---
 
 > ⚠️ **01/12/2026**: **ALVR ne fonctionne plus correctement** avec les dernières versions de SteamVR et du Quest 2. Il est recommandé d'utiliser WiVRn à la place.
@@ -114,4 +114,4 @@ ln -sv ~/.local/share/Steam ~/.local/share/steam
 
 Le ThrusthMaster T150ThrusthMaster T150 doit être en mode `PS3` pour fonctionner sous PC.
 
-[Oversteer](https://github.com/berarma/oversteer?tab=readme-ov-file). Indispensable ? En tout cas permet de tester son volant.
+[Oversteer](/wiki/linux/soft#category-0-accessoires) permet de gérer un volant sous Linux grâce aux fonctions de son pilote. Il ne fournit pas le pilote : le volant doit déjà être pris en charge par Linux.

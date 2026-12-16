@@ -51,6 +51,14 @@ categories:
         url_website: https://gearlever.mijorus.it/
         url_repository: https://github.com/mijorus/gearlever
         description: Gestionnaire d'AppImages (intégration, organisation et mises à jour).
+      - nom: Oversteer
+        apt: null
+        flathub: io.github.berarma.Oversteer
+        url_internal: null
+        url_doc_ubuntu_fr: null
+        url_website: https://github.com/berarma/oversteer
+        url_repository: https://github.com/berarma/oversteer
+        description: Gérer et tester des volants sous Linux. Paquet Flatpak non vérifié sur Flathub.
       - nom: Raspberry Pi Imager
         apt: rpi-imager
         url_internal: null
