@@ -43,6 +43,14 @@ categories:
         url_website: null
         url_repository: https://github.com/tchx84/Flatseal
         description: Gestionnaire de Flatpak (permissions).
+      - nom: Gear Lever
+        apt: null
+        flathub: it.mijorus.gearlever
+        url_internal: null
+        url_doc_ubuntu_fr: https://doc.ubuntu-fr.org/appimage?s[]=gear&s[]=lever#gear_lever
+        url_website: https://gearlever.mijorus.it/
+        url_repository: https://github.com/mijorus/gearlever
+        description: Gestionnaire d'AppImages (intégration, organisation et mises à jour).
       - nom: Raspberry Pi Imager
         apt: rpi-imager
         url_internal: null
